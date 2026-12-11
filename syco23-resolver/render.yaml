@@ -1,0 +1,16 @@
+services:
+- type: web
+  name: syco23-lookmovie-resolver
+  env: docker
+  plan: starter
+  region: frankfurt
+  dockerfilePath: ./Dockerfile
+  dockerContext: .
+  healthCheckPath: /health
+  envVars:
+  - key: LOG_LEVEL
+    value: INFO
+  - key: CACHE_TTL_SECONDS
+    value: "300"
+  - key: CACHE_MAXSIZE
+    value: "500"

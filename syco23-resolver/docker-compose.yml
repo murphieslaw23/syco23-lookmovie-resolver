@@ -1,0 +1,28 @@
+version: "3.8"
+
+services:
+  lookmovie-resolver:
+    build: .
+    container_name: syco23-lookmovie-resolver
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - TMDB_API_KEY=${TMDB_API_KEY}
+      - LOG_LEVEL=INFO
+      - CACHE_TTL_SECONDS=300
+      - CACHE_MAXSIZE=500
+      # Uncomment to use Redis instead of in-memory cache:
+      # - REDIS_URL=redis://redis:6379/0
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  # redis:
+  #   image: redis:7-alpine
+  #   container_name: syco23-redis
+  #   restart: unless-stopped
+  #   ports:
+  #     - "6379:6379"

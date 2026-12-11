@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SYCO23 — Random Movie Stream</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Courier New', Courier, monospace;
+    background: #0a0a08;
+    color: #e8e8e0;
+    overflow-x: hidden;
+  }
+  /* Header / totem */
+  header {
+    border-bottom: 3px solid #a65d2f;
+    padding: 24px 40px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #12120f;
+  }
+  .brand {
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #e8e8e0;
+  }
+  .brand .accent { color: #a65d2f; }
+  .controls {
+    display: flex;
+    gap: 12px;
+  }
+  button {
+    background: transparent;
+    border: 2px solid #a65d2f;
+    color: #e8e8e0;
+    padding: 10px 20px;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  button:hover { background: #a65d2f; color: #0a0a08; }
+  button:disabled { border-color: #444; color: #555; cursor: not-allowed; }
+  button.pick { border-color: #c47a3e; }
+  button.pick:hover { background: #c47a3e; color: #0a0a08; }
+
+  main { padding: 40px; max-width: 1400px; margin: 0 auto; }
+
+  /* Status bar */
+  .status {
+    margin-bottom: 24px;
+    font-size: 13px;
+    color: #888;
+    padding: 8px 16px;
+    border-left: 4px solid #a65d2f;
+    background: #1a1a16;
+  }
+  .status.ok { color: #8fc16f; border-left-color: #8fc16f; }
+  .status.err { color: #e86a6a; border-left-color: #e86a6a; }
+
+  /* Detail view */
+  .detail {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 32px;
+    margin-bottom: 40px;
+  }
+  .poster img {
+    width: 100%;
+    border: 3px solid #a65d2f;
+    display: block;
+  }
+  .poster-placeholder {
+    width: 100%;
+    aspect-ratio: 2/3;
+    background: #1a1a16;
+    border: 3px dashed #444;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #555;
+    font-size: 14px;
+  }
+  .meta h1 {
+    font-size: 40px;
+    line-height: 1.1;
+    margin-bottom: 16px;
+    letter-spacing: 1px;
+  }
+  .meta .muted { color: #888; font-size: 14px; margin-bottom: 12px; }
+  .meta .muted span { margin-right: 16px; }
+  .overview {
+    font-size: 16px;
+    line-height: 1.6;
+    color: #c8c8c0;
+    margin-bottom: 20px;
+    max-width: 60ch;
+  }
+  .tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+  .tag {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    padding: 4px 10px;
+    border: 1px solid #444;
+    color: #888;
+    background: #141412;
+  }
+  .tag.active { border-color: #a65d2f; color: #c47a3e; }
+
+  /* Player */
+  .player-wrap {
+    border: 3px solid #a65d2f;
+    background: #000;
+    border-radius: 0;
+    overflow: hidden;
+    max-width: 100%;
+  }
+  video { width: 100%; height: auto; display: block; background: #000; }
+  .player-controls {
+    padding: 16px;
+    background: #12120f;
+    border-top: 3px solid #a65d2f;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    font-size: 13px;
+  }
+  .player-controls .label { color: #888; }
+  .player-controls .value { color: #e8e8e0; font-family: inherit; font-weight: 700; }
+
+  .hidden { display: none !important; }
+  .loading {
+    display: inline-block;
+    width: 20px; height: 20px;
+    border: 3px solid #333;
+    border-top-color: #a65d2f;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .grid-hint {
+    margin-top: 32px;
+    font-size: 12px;
+    color: #555;
+    border-top: 1px solid #222;
+    padding-top: 16px;
+    max-width: 600px;
+  }
+  kbd { background: #222; padding: 2px 6px; border: 1px solid #444; font-family: inherit; font-size: 11px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">SYCO<span class="accent">23</span> · STREAM</div>
+  <div class="controls">
+    <button id="btnPick" class="pick">PICK RANDOM MOVIE</button>
+    <button id="btnPlay" disabled>PLAY STREAM</button>
+  </div>
+</header>
+
+<main>
+  <div id="status" class="status hidden">Ready. Click <kbd>PICK RANDOM MOVIE</kbd> to begin.</div>
+
+  <div id="detail" class="detail hidden">
+    <div class="poster">
+      <img id="imgPoster" src="" alt="Movie poster">
+    </div>
+    <div class="meta">
+      <div class="muted"><span id="txtYear"></span><span id="txtRuntime"></span><span id="txtRating"></span></div>
+      <h1 id="txtTitle"></h1>
+      <div class="overview" id="txtOverview"></div>
+      <div class="tags" id="txtTags"></div>
+      <div class="muted" style="margin-top:16px;">
+        TMDB ID: <span id="txtTmdbId" class="value"></span> · LookMovie ID: <span id="txtLmId" class="value">—</span>
+      </div>
+    </div>
+  </div>
+
+  <div id="playerSection" class="hidden">
+    <div class="player-wrap">
+      <video id="videoPlayer" playsinline></video>
+    </div>
+    <div class="player-controls">
+      <span class="label">STREAM SOURCE</span>
+      <span id="txtSource" class="value">—</span>
+      <span class="label">QUALITY</span>
+      <span id="txtQuality" class="value">—</span>
+    </div>
+  </div>
+
+  <div class="grid-hint">
+    Powered by TMDB for catalog metadata · LookMovie (lookmovie2.to) resolver for HLS streams · Playback via HLS.js<br>
+    Note: LookMovie has no public API. Stream URLs must be resolved at playback time and may be short-lived or region-blocked.
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<script>
+const API_KEY = 'YOUR_TMDB_API_KEY'; // <-- set your TMDB API key here
+const TMDB_BASE = 'https://api.themoviedb.org/3';
+const IMG_BASE = 'https://image.tmdb.org/t/p/w500';
+
+const btnPick = document.getElementById('btnPick');
+const btnPlay = document.getElementById('btnPlay');
+const statusEl = document.getElementById('status');
+const detailEl = document.getElementById('detail');
+const playerSection = document.getElementById('playerSection');
+const video = document.getElementById('videoPlayer');
+
+let hls = null;
+let currentMovie = null;
+let currentStream = null;
+
+function setStatus(msg, kind='ok') {
+  statusEl.textContent = msg;
+  statusEl.className = 'status ' + kind;
+  statusEl.classList.remove('hidden');
+}
+
+function hideStatus() { statusEl.classList.add('hidden'); }
+
+async function fetchJson(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+
+async function getRandomMovie() {
+  // Pick a random page of popular movies, then a random movie from that page
+  const page = Math.floor(Math.random() * 20) + 1;
+  const data = await fetchJson(`${TMDB_BASE}/movie/popular?api_key=${API_KEY}&language=en-US&page=${page}`);
+  const movies = data.results.filter(m => m.poster_path && m.overview);
+  if (!movies.length) throw new Error('No movies found');
+  return movies[Math.floor(Math.random() * movies.length)];
+}
+
+async function getMovieDetails(tmdbId) {
+  return fetchJson(`${TMDB_BASE}/movie/${tmdbId}?api_key=${API_KEY}&language=en-US&append_to_response=keywords`);
+}
+
+function renderDetail(movie) {
+  currentMovie = movie;
+  document.getElementById('txtTitle').textContent = movie.title;
+  document.getElementById('txtYear').textContent = movie.release_date ? new Date(movie.release_date).getFullYear() : '—';
+  document.getElementById('txtRuntime').textContent = movie.runtime ? movie.runtime + ' min' : '—';
+  document.getElementById('txtRating').textContent = (movie.vote_average !== undefined) ? movie.vote_average.toFixed(1) + '/10' : '—';
+  document.getElementById('txtOverview').textContent = movie.overview || 'No overview available.';
+  document.getElementById('txtTmdbId').textContent = movie.id;
+
+  const tagsEl = document.getElementById('txtTags');
+  tagsEl.innerHTML = '';
+  (movie.genres || []).forEach(g => {
+    const t = document.createElement('span');
+    t.className = 'tag';
+    t.textContent = g.name;
+    tagsEl.appendChild(t);
+  });
+  if (movie.keywords && movie.keywords.keywords) {
+    movie.keywords.keywords.slice(0, 3).forEach(k => {
+      const t = document.createElement('span');
+      t.className = 'tag active';
+      t.textContent = k.name;
+      tagsEl.appendChild(t);
+    });
+  }
+
+  const posterPath = movie.poster_path;
+  const img = document.getElementById('imgPoster');
+  if (posterPath) {
+    img.src = IMG_BASE + posterPath;
+    img.style.display = 'block';
+  } else {
+    img.style.display = 'none';
+    const holder = document.querySelector('.poster');
+    if (!document.getElementById('posterPlaceholder')) {
+      const ph = document.createElement('div');
+      ph.id = 'posterPlaceholder';
+      ph.className = 'poster-placeholder';
+      ph.textContent = 'NO POSTER';
+      holder.appendChild(ph);
+    }
+  }
+
+  detailEl.classList.remove('hidden');
+  playerSection.classList.add('hidden');
+  btnPlay.disabled = true;
+  currentStream = null;
+  hideStatus();
+}
+
+async function resolveLookMovieStream(tmdbId) {
+  // LookMovie has no public browser API. The PyEmbed-Api LookmovieResolver (Python)
+  // demonstrates that streams can be resolved from a TMDB ID, returning HLS URLs.
+  // In the browser we attempt a best-effort fetch of a resolver endpoint.
+  // Replace with your own backend resolver URL if you host the Python resolver.
+  const resolverUrl = 'http://localhost:8000/resolve/lookmovie?tmdb_id=' + tmdbId + '&type=movie';
+  try {
+    const res = await fetch(resolverUrl);
+    if (!res.ok) throw new Error('Resolver unavailable');
+    const data = await res.json();
+    if (data.status !== 'success' || !data.playable_urls?.length) throw new Error('No stream URLs');
+    // Prefer highest quality
+    const best = data.playable_urls.sort((a,b) => {
+      const qa = parseInt(a.quality) || 0;
+      const qb = parseInt(b.quality) || 0;
+      return qb - qa;
+    })[0];
+    return { url: best.url, quality: best.quality || 'HD', headers: best.headers || {} };
+  } catch (e) {
+    // Fallback: no stream available client-side
+    return null;
+  }
+}
+
+async function playStream(stream) {
+  currentStream = stream;
+  document.getElementById('txtSource').textContent = stream.url;
+  document.getElementById('txtQuality').textContent = stream.quality;
+  playerSection.classList.remove('hidden');
+
+  if (hls) { hls.destroy(); hls = null; }
+  video.removeAttribute('src');
+  video.load();
+
+  if (Hls.isSupported()) {
+    hls = new Hls({ startLevel: -1, autoStartLoad: true });
+    hls.loadSource(stream.url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      video.play().catch(() => {});
+      btnPlay.disabled = false;
+      setStatus('Stream loaded — press play on the video.', 'ok');
+    });
+    hls.on(Hls.Events.ERROR, (e, data) => {
+      console.error('HLS error', data);
+      setStatus('Stream error: ' + (data.details || 'unknown'), 'err');
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = stream.url;
+    video.play().catch(() => {});
+    btnPlay.disabled = false;
+    setStatus('Stream loaded (native HLS) — press play.', 'ok');
+  } else {
+    setStatus('HLS playback not supported in this browser.', 'err');
+  }
+}
+
+btnPick.addEventListener('click', async () => {
+  if (!API_KEY || API_KEY === 'YOUR_TMDB_API_KEY') {
+    setStatus('You must set a TMDB API key in the script (API_KEY constant).', 'err');
+    return;
+  }
+  btnPick.disabled = true;
+  btnPick.textContent = 'LOADING...';
+  try {
+    hideStatus();
+    const popular = await getRandomMovie();
+    const detail = await getMovieDetails(popular.id);
+    renderDetail(detail);
+    setStatus('Movie loaded: ' + detail.title, 'ok');
+  } catch (e) {
+    setStatus('Error: ' + e.message, 'err');
+  } finally {
+    btnPick.disabled = false;
+    btnPick.textContent = 'PICK RANDOM MOVIE';
+  }
+});
+
+btnPlay.addEventListener('click', async () => {
+  if (!currentMovie) return;
+  btnPlay.disabled = true;
+  btnPlay.textContent = 'RESOLVING...';
+  try {
+    const stream = await resolveLookMovieStream(currentMovie.id);
+    if (!stream) {
+      setStatus('No LookMovie stream resolved for TMDB ID ' + currentMovie.id + '. Host the Python LookmovieResolver backend to enable playback.', 'err');
+      btnPlay.disabled = false;
+      btnPlay.textContent = 'PLAY STREAM';
+      return;
+    }
+    document.getElementById('txtLmId').textContent = 'resolved';
+    await playStream(stream);
+  } catch (e) {
+    setStatus('Playback failed: ' + e.message, 'err');
+    btnPlay.disabled = false;
+    btnPlay.textContent = 'PLAY STREAM';
+  }
+});
+</script>
+
+</body>
+</html>
