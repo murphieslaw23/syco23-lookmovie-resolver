@@ -200,14 +200,19 @@
 
   <div class="grid-hint">
     Powered by TMDB for catalog metadata · LookMovie (lookmovie2.to) resolver for HLS streams · Playback via HLS.js<br>
-    Note: LookMovie has no public API. Stream URLs must be resolved at playback time and may be short-lived or region-blocked.
+    Note: LookMovie has no public API. Stream URLs must be resolved at playback time and may be short-lived or region-blocked.<br>
+    <strong>Stream playback does not work on this deployment.</strong> LookMovie blocks the server this site runs on, so every play request returns HTTP 403.
   </div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 <script>
-const API_KEY = 'YOUR_TMDB_API_KEY'; // <-- set your TMDB API key here
-const TMDB_BASE = 'https://api.themoviedb.org/3';
+// Deployed builds call TMDB through the resolver function, so the API key stays on the server.
+// If you open this file directly from disk, set LOCAL_TMDB_API_KEY and the browser calls TMDB itself.
+const IS_LOCAL = location.protocol === 'file:' || location.hostname === 'localhost';
+const LOCAL_TMDB_API_KEY = ''; // only used for local files
+const TMDB_BASE = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
+const TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
 const IMG_BASE = 'https://image.tmdb.org/t/p/w500';
 
 const btnPick = document.getElementById('btnPick');
@@ -238,14 +243,14 @@ async function fetchJson(url) {
 async function getRandomMovie() {
   // Pick a random page of popular movies, then a random movie from that page
   const page = Math.floor(Math.random() * 20) + 1;
-  const data = await fetchJson(`${TMDB_BASE}/movie/popular?api_key=${API_KEY}&language=en-US&page=${page}`);
+  const data = await fetchJson(`${TMDB_BASE}/movie/popular?${TMDB_KEY}language=en-US&page=${page}`);
   const movies = data.results.filter(m => m.poster_path && m.overview);
   if (!movies.length) throw new Error('No movies found');
   return movies[Math.floor(Math.random() * movies.length)];
 }
 
 async function getMovieDetails(tmdbId) {
-  return fetchJson(`${TMDB_BASE}/movie/${tmdbId}?api_key=${API_KEY}&language=en-US&append_to_response=keywords`);
+  return fetchJson(`${TMDB_BASE}/movie/${tmdbId}?${TMDB_KEY}language=en-US&append_to_response=keywords`);
 }
 
 function renderDetail(movie) {
@@ -303,23 +308,31 @@ async function resolveLookMovieStream(tmdbId) {
   // demonstrates that streams can be resolved from a TMDB ID, returning HLS URLs.
   // In the browser we attempt a best-effort fetch of a resolver endpoint.
   // Replace with your own backend resolver URL if you host the Python resolver.
-  const resolverUrl = 'http://localhost:8000/resolve/lookmovie?tmdb_id=' + tmdbId + '&type=movie';
+  // Deployed builds call the same-origin Vercel function; local files use the Docker backend.
+  const resolverBase = IS_LOCAL
+    ? 'http://localhost:8000/resolve/lookmovie'
+    : '/api';
+  const resolverUrl = resolverBase + '?tmdb_id=' + tmdbId + '&type=movie';
+  let res;
   try {
-    const res = await fetch(resolverUrl);
-    if (!res.ok) throw new Error('Resolver unavailable');
-    const data = await res.json();
-    if (data.status !== 'success' || !data.playable_urls?.length) throw new Error('No stream URLs');
-    // Prefer highest quality
-    const best = data.playable_urls.sort((a,b) => {
-      const qa = parseInt(a.quality) || 0;
-      const qb = parseInt(b.quality) || 0;
-      return qb - qa;
-    })[0];
-    return { url: best.url, quality: best.quality || 'HD', headers: best.headers || {} };
+    res = await fetch(resolverUrl);
   } catch (e) {
-    // Fallback: no stream available client-side
-    return null;
+    throw new Error('The resolver did not answer (network error or blocked request).');
   }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.detail || ('The resolver returned HTTP ' + res.status + '.'));
+  }
+  if (data.status !== 'success' || !data.playable_urls || !data.playable_urls.length) {
+    throw new Error('The resolver returned no stream URLs.');
+  }
+  // Prefer highest quality
+  const best = data.playable_urls.sort((a,b) => {
+    const qa = parseInt(a.quality) || 0;
+    const qb = parseInt(b.quality) || 0;
+    return qb - qa;
+  })[0];
+  return { url: best.url, quality: best.quality || 'HD', headers: best.headers || {} };
 }
 
 async function playStream(stream) {
@@ -356,8 +369,8 @@ async function playStream(stream) {
 }
 
 btnPick.addEventListener('click', async () => {
-  if (!API_KEY || API_KEY === 'YOUR_TMDB_API_KEY') {
-    setStatus('You must set a TMDB API key in the script (API_KEY constant).', 'err');
+  if (IS_LOCAL && !LOCAL_TMDB_API_KEY) {
+    setStatus('Set LOCAL_TMDB_API_KEY in this file to load movies from disk.', 'err');
     return;
   }
   btnPick.disabled = true;
@@ -382,16 +395,10 @@ btnPlay.addEventListener('click', async () => {
   btnPlay.textContent = 'RESOLVING...';
   try {
     const stream = await resolveLookMovieStream(currentMovie.id);
-    if (!stream) {
-      setStatus('No LookMovie stream resolved for TMDB ID ' + currentMovie.id + '. Host the Python LookmovieResolver backend to enable playback.', 'err');
-      btnPlay.disabled = false;
-      btnPlay.textContent = 'PLAY STREAM';
-      return;
-    }
     document.getElementById('txtLmId').textContent = 'resolved';
     await playStream(stream);
   } catch (e) {
-    setStatus('Playback failed: ' + e.message, 'err');
+    setStatus('No stream: ' + e.message, 'err');
     btnPlay.disabled = false;
     btnPlay.textContent = 'PLAY STREAM';
   }

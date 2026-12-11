@@ -35,7 +35,7 @@ docker compose up --build
 ```
 
 The frontend expects this backend at the `resolveLookMovieStream()` endpoint. Update the
-`resolverUrl` in `syco23-random-movie-stream.html` to point at your deployed instance.
+`resolverUrl` in `public/index.html` to point at your deployed instance.
 
 ## Legal
 
