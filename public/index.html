@@ -4,406 +4,746 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>SYCO23 — Random Movie Stream</title>
+<meta name="description" content="Pick a random movie, look at the poster and details, and try to stream it.">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: 'Courier New', Courier, monospace;
-    background: #0a0a08;
-    color: #e8e8e0;
-    overflow-x: hidden;
+  :root {
+    --bg: #0b0c0f;
+    --panel: #14161b;
+    --panel-2: #1a1d23;
+    --line: #262a33;
+    --text: #f2f3f5;
+    --muted: #9aa0aa;
+    --accent: #ffb54d;
+    --accent-2: #ff7a45;
+    --good: #6ee7a8;
+    --bad: #ff7b7b;
+    --radius: 14px;
   }
-  /* Header / totem */
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+  img { display: block; }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- Header ---------- */
   header {
-    border-bottom: 3px solid #a65d2f;
-    padding: 24px 40px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    background: #12120f;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px clamp(16px, 4vw, 40px);
+    background: rgba(11, 12, 15, 0.82);
+    backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--line);
   }
   .brand {
-    font-size: 22px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 17px;
     font-weight: 800;
-    letter-spacing: 3px;
-    text-transform: uppercase;
-    color: #e8e8e0;
+    letter-spacing: 2px;
   }
-  .brand .accent { color: #a65d2f; }
-  .controls {
-    display: flex;
-    gap: 12px;
+  .brand .dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 0 14px rgba(255, 181, 77, 0.7);
   }
-  button {
-    background: transparent;
-    border: 2px solid #a65d2f;
-    color: #e8e8e0;
-    padding: 10px 20px;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-    cursor: pointer;
-    transition: all 0.2s;
-  }
-  button:hover { background: #a65d2f; color: #0a0a08; }
-  button:disabled { border-color: #444; color: #555; cursor: not-allowed; }
-  button.pick { border-color: #c47a3e; }
-  button.pick:hover { background: #c47a3e; color: #0a0a08; }
-
-  main { padding: 40px; max-width: 1400px; margin: 0 auto; }
-
-  /* Status bar */
-  .status {
-    margin-bottom: 24px;
-    font-size: 13px;
-    color: #888;
-    padding: 8px 16px;
-    border-left: 4px solid #a65d2f;
-    background: #1a1a16;
-  }
-  .status.ok { color: #8fc16f; border-left-color: #8fc16f; }
-  .status.err { color: #e86a6a; border-left-color: #e86a6a; }
-
-  /* Detail view */
-  .detail {
-    display: grid;
-    grid-template-columns: 320px 1fr;
-    gap: 32px;
-    margin-bottom: 40px;
-  }
-  .poster img {
-    width: 100%;
-    border: 3px solid #a65d2f;
+  .brand small {
     display: block;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 3px;
+    color: var(--muted);
   }
-  .poster-placeholder {
-    width: 100%;
-    aspect-ratio: 2/3;
-    background: #1a1a16;
-    border: 3px dashed #444;
-    display: flex;
+  .btn {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: #555;
+    gap: 8px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    border-radius: 10px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.12s;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { background: #232730; border-color: #394050; }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary {
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-color: transparent;
+    color: #1a1205;
+  }
+  .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #ffc470, #ff8a5c); border-color: transparent; }
+  .btn-ghost { background: transparent; }
+  .header-actions { display: flex; gap: 10px; }
+
+  /* ---------- Layout ---------- */
+  main { padding-bottom: 60px; }
+  .wrap { width: min(1240px, 100% - 2 * clamp(16px, 4vw, 40px)); margin: 0 auto; }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    border-radius: 0 0 var(--radius) var(--radius);
+    overflow: hidden;
+    background: var(--panel);
+    min-height: 300px;
+  }
+  .hero-bg {
+    position: absolute;
+    inset: 0;
+    background-size: cover;
+    background-position: center 25%;
+    opacity: 0.5;
+    transform: scale(1.02);
+    transition: opacity 0.4s;
+  }
+  .hero::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      linear-gradient(90deg, rgba(11,12,15,0.96) 0%, rgba(11,12,15,0.78) 42%, rgba(11,12,15,0.25) 100%),
+      linear-gradient(0deg, rgba(11,12,15,0.96) 0%, rgba(11,12,15,0) 55%);
+  }
+  .hero-inner {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: clamp(20px, 3vw, 40px);
+    align-items: end;
+    padding: clamp(28px, 5vw, 64px) clamp(20px, 4vw, 48px);
+  }
+  .hero-poster {
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--panel-2);
+    border: 1px solid rgba(255,255,255,0.12);
+    box-shadow: 0 18px 45px rgba(0,0,0,0.55);
+    align-self: center;
+  }
+  .hero-poster img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-content { min-width: 0; }
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 2px;
+    color: var(--accent);
+    margin-bottom: 14px;
+    text-transform: uppercase;
+  }
+  .hero h1 {
+    font-size: clamp(28px, 4.4vw, 52px);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    margin-bottom: 14px;
+    overflow-wrap: anywhere;
+  }
+  .facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    color: var(--muted);
     font-size: 14px;
+    margin-bottom: 18px;
   }
-  .meta h1 {
-    font-size: 40px;
-    line-height: 1.1;
-    margin-bottom: 16px;
-    letter-spacing: 1px;
-  }
-  .meta .muted { color: #888; font-size: 14px; margin-bottom: 12px; }
-  .meta .muted span { margin-right: 16px; }
+  .facts .star { color: var(--accent); font-weight: 700; }
   .overview {
-    font-size: 16px;
-    line-height: 1.6;
-    color: #c8c8c0;
+    color: #c9ced6;
+    font-size: 15px;
+    line-height: 1.65;
+    max-width: 62ch;
     margin-bottom: 20px;
-    max-width: 60ch;
+    display: -webkit-box;
+    -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
-  .tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 24px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 24px; }
   .tag {
     font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 1.5px;
-    padding: 4px 10px;
-    border: 1px solid #444;
-    color: #888;
-    background: #141412;
+    letter-spacing: 0.6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.1);
+    color: #d3d8e0;
   }
-  .tag.active { border-color: #a65d2f; color: #c47a3e; }
+  .tag.soft { color: var(--muted); }
+  .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .hint {
+    margin-top: 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
 
-  /* Player */
-  .player-wrap {
-    border: 3px solid #a65d2f;
-    background: #000;
-    border-radius: 0;
+  /* ---------- Player ---------- */
+  .player-card {
+    margin-top: 22px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
     overflow: hidden;
-    max-width: 100%;
   }
-  video { width: 100%; height: auto; display: block; background: #000; }
-  .player-controls {
-    padding: 16px;
-    background: #12120f;
-    border-top: 3px solid #a65d2f;
+  .player-head {
     display: flex;
-    gap: 16px;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
     font-size: 13px;
   }
-  .player-controls .label { color: #888; }
-  .player-controls .value { color: #e8e8e0; font-family: inherit; font-weight: 700; }
+  .player-title { font-weight: 650; }
+  .pill {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(255, 122, 69, 0.14);
+    color: #ffb08a;
+    border: 1px solid rgba(255,122,69,0.3);
+  }
+  video { width: 100%; max-height: 62vh; background: #000; display: block; }
+  .player-foot {
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--muted);
+    border-top: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  .player-foot strong { color: #d8dde5; font-weight: 600; }
 
-  .hidden { display: none !important; }
-  .loading {
-    display: inline-block;
-    width: 20px; height: 20px;
-    border: 3px solid #333;
-    border-top-color: #a65d2f;
+  /* ---------- Grid ---------- */
+  .section {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 40px 0 16px;
+  }
+  .section h2 { font-size: 19px; letter-spacing: -0.01em; }
+  .section span { font-size: 13px; color: var(--muted); }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: clamp(12px, 1.8vw, 20px);
+  }
+  .card {
+    text-align: left;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+    border-radius: 12px;
+    transition: transform 0.18s ease;
+    outline-offset: 3px;
+  }
+  .card:hover { transform: translateY(-4px); }
+  .card:focus-visible { outline: 2px solid var(--accent); }
+  .card-poster {
+    position: relative;
+    aspect-ratio: 2 / 3;
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+  }
+  .card-poster img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    transition: transform 0.35s ease;
+  }
+  .card:hover .card-poster img { transform: scale(1.05); }
+  .card-poster::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(0deg, rgba(0,0,0,0.55), rgba(0,0,0,0) 45%);
+  }
+  .rating {
+    position: absolute;
+    z-index: 1;
+    top: 8px; right: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 7px;
+    border-radius: 7px;
+    background: rgba(0,0,0,0.68);
+    backdrop-filter: blur(6px);
+    color: var(--accent);
+  }
+  .card-title {
+    margin-top: 9px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.35;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .card-year { margin-top: 2px; font-size: 11.5px; color: var(--muted); }
+
+  /* Skeleton */
+  .skel {
+    border-radius: 12px;
+    background: linear-gradient(100deg, #171a20 20%, #20242c 40%, #171a20 60%);
+    background-size: 220% 100%;
+    animation: shine 1.2s linear infinite;
+  }
+  .skel-poster { aspect-ratio: 2 / 3; }
+  .skel-line { height: 12px; margin-top: 10px; border-radius: 6px; }
+  @keyframes shine { to { background-position: -220% 0; } }
+
+  /* ---------- Toast ---------- */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 24px;
+    transform: translate(-50%, 16px);
+    z-index: 40;
+    max-width: min(560px, calc(100vw - 32px));
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: #1d2027;
+    border: 1px solid var(--line);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+    font-size: 13.5px;
+    line-height: 1.45;
+    color: #dfe3e9;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s, transform 0.2s;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .toast.ok { border-color: rgba(110,231,168,0.4); }
+  .toast.ok::before { content: "✓ "; color: var(--good); font-weight: 700; }
+  .toast.err { border-color: rgba(255,123,123,0.45); }
+  .toast.err::before { content: "! "; color: var(--bad); font-weight: 700; }
+
+  .spinner {
+    width: 15px; height: 15px;
+    border: 2px solid rgba(0,0,0,0.25);
+    border-top-color: #1a1205;
     border-radius: 50%;
-    animation: spin 0.8s linear infinite;
+    animation: spin 0.75s linear infinite;
   }
   @keyframes spin { to { transform: rotate(360deg); } }
 
-  .grid-hint {
-    margin-top: 32px;
+  footer {
+    margin-top: 48px;
+    padding-top: 20px;
+    border-top: 1px solid var(--line);
     font-size: 12px;
-    color: #555;
-    border-top: 1px solid #222;
-    padding-top: 16px;
-    max-width: 600px;
+    line-height: 1.7;
+    color: var(--muted);
+    max-width: 80ch;
   }
-  kbd { background: #222; padding: 2px 6px; border: 1px solid #444; font-family: inherit; font-size: 11px; }
+  footer strong { color: #d8dde5; }
+
+  @media (max-width: 720px) {
+    .hero-inner {
+      grid-template-columns: 120px minmax(0, 1fr);
+      align-items: end;
+      padding-top: 40px;
+    }
+    .hero-poster { align-self: end; }
+    .overview { -webkit-line-clamp: 3; font-size: 14px; }
+    .facts { font-size: 13px; gap: 6px 10px; }
+    .btn { padding: 9px 13px; font-size: 12.5px; }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+    .brand small { display: none; }
+  }
+  @media (max-width: 520px) {
+    .hero-inner { grid-template-columns: 1fr; align-items: start; }
+    .hero-poster { width: 150px; }
+    .header-actions .label { display: none; }
+  }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="brand">SYCO<span class="accent">23</span> · STREAM</div>
-  <div class="controls">
-    <button id="btnPick" class="pick">PICK RANDOM MOVIE</button>
-    <button id="btnPlay" disabled>PLAY STREAM</button>
+  <div class="brand">
+    <span class="dot"></span>
+    <span>SYCO23<small>RANDOM MOVIE STREAM</small></span>
+  </div>
+  <div class="header-actions">
+    <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
+    <button id="btnTop" class="btn btn-ghost" title="Back to the top">↑</button>
   </div>
 </header>
 
 <main>
-  <div id="status" class="status hidden">Ready. Click <kbd>PICK RANDOM MOVIE</kbd> to begin.</div>
-
-  <div id="detail" class="detail hidden">
-    <div class="poster">
-      <img id="imgPoster" src="" alt="Movie poster">
-    </div>
-    <div class="meta">
-      <div class="muted"><span id="txtYear"></span><span id="txtRuntime"></span><span id="txtRating"></span></div>
-      <h1 id="txtTitle"></h1>
-      <div class="overview" id="txtOverview"></div>
-      <div class="tags" id="txtTags"></div>
-      <div class="muted" style="margin-top:16px;">
-        TMDB ID: <span id="txtTmdbId" class="value"></span> · LookMovie ID: <span id="txtLmId" class="value">—</span>
+  <section class="hero" id="hero" aria-live="polite">
+    <div class="hero-bg" id="heroBg"></div>
+    <div class="hero-inner wrap">
+      <div class="hero-poster" id="heroPoster">
+        <div class="skel" style="width:100%;height:100%;border-radius:0;"></div>
+      </div>
+      <div class="hero-content">
+        <div class="eyebrow">Featured pick</div>
+        <h1 id="heroTitle">Loading movies…</h1>
+        <div class="facts" id="heroFacts"></div>
+        <p class="overview" id="heroOverview">The page is fetching popular movies from TMDB.</p>
+        <div class="tags" id="heroTags"></div>
+        <div class="hero-actions">
+          <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
+          <button id="btnAnother" class="btn">Another movie</button>
+        </div>
+        <p class="hint">Playback tries LookMovie. This server is blocked by LookMovie, so playback fails here.</p>
       </div>
     </div>
-  </div>
+  </section>
 
-  <div id="playerSection" class="hidden">
-    <div class="player-wrap">
-      <video id="videoPlayer" playsinline></video>
-    </div>
-    <div class="player-controls">
-      <span class="label">STREAM SOURCE</span>
-      <span id="txtSource" class="value">—</span>
-      <span class="label">QUALITY</span>
-      <span id="txtQuality" class="value">—</span>
-    </div>
-  </div>
+  <div class="wrap">
+    <section class="player-card hidden" id="playerCard">
+      <div class="player-head">
+        <span class="player-title" id="playerTitle">Stream</span>
+        <span class="pill">LookMovie</span>
+      </div>
+      <video id="videoPlayer" playsinline controls></video>
+      <div class="player-foot" id="playerFoot"></div>
+    </section>
 
-  <div class="grid-hint">
-    Powered by TMDB for catalog metadata · LookMovie (lookmovie2.to) resolver for HLS streams · Playback via HLS.js<br>
-    Note: LookMovie has no public API. Stream URLs must be resolved at playback time and may be short-lived or region-blocked.<br>
-    <strong>Stream playback does not work on this deployment.</strong> LookMovie blocks the server this site runs on, so every play request returns HTTP 403.
+    <div class="section">
+      <h2>Popular now</h2>
+      <span id="gridCount"></span>
+    </div>
+    <div class="grid" id="grid"></div>
+
+    <div style="display:flex;justify-content:center;margin-top:28px;">
+      <button id="btnMore" class="btn">Load more movies</button>
+    </div>
+
+    <footer>
+      <strong>About playback.</strong> Stream playback does not work on this deployment. LookMovie blocks the server this site runs on, so every play request returns HTTP 403. The rest of the page uses TMDB for posters and movie details.
+    </footer>
   </div>
 </main>
 
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
 <script>
-// Deployed builds call TMDB through the resolver function, so the API key stays on the server.
-// If you open this file directly from disk, set LOCAL_TMDB_API_KEY and the browser calls TMDB itself.
+// Deployed builds call TMDB through the server function, so the API key stays on the server.
+// When this file is opened from disk, set LOCAL_TMDB_API_KEY and the browser calls TMDB itself.
 const IS_LOCAL = location.protocol === 'file:' || location.hostname === 'localhost';
-const LOCAL_TMDB_API_KEY = ''; // only used for local files
-const TMDB_BASE = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
+const LOCAL_TMDB_API_KEY = '';
+const TMDB = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
 const TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
-const IMG_BASE = 'https://image.tmdb.org/t/p/w500';
+const IMG = 'https://image.tmdb.org/t/p/';
 
-const btnPick = document.getElementById('btnPick');
-const btnPlay = document.getElementById('btnPlay');
-const statusEl = document.getElementById('status');
-const detailEl = document.getElementById('detail');
-const playerSection = document.getElementById('playerSection');
-const video = document.getElementById('videoPlayer');
+const state = { movies: [], page: 1, current: null, hls: null, loading: false, total: 0 };
 
-let hls = null;
-let currentMovie = null;
-let currentStream = null;
+const el = (id) => document.getElementById(id);
+const gridEl = el('grid');
+const hero = el('hero');
+const toastEl = el('toast');
+const btnPick = el('btnPick');
+const btnPlay = el('btnPlay');
+const btnMore = el('btnMore');
 
-function setStatus(msg, kind='ok') {
-  statusEl.textContent = msg;
-  statusEl.className = 'status ' + kind;
-  statusEl.classList.remove('hidden');
+let toastTimer = null;
+function toast(msg, kind = '') {
+  toastEl.textContent = msg;
+  toastEl.className = 'toast show ' + kind;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), kind === 'err' ? 8000 : 3500);
 }
 
-function hideStatus() { statusEl.classList.add('hidden'); }
-
-async function fetchJson(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('HTTP ' + res.status);
+async function api(path) {
+  const res = await fetch(TMDB + path + (TMDB_KEY ? (path.includes('?') ? '&' : '?') + TMDB_KEY.replace(/&$/, '') : ''));
+  if (!res.ok) {
+    let detail = '';
+    try { detail = (await res.json()).detail || ''; } catch (e) {}
+    throw new Error(detail || 'TMDB request failed (HTTP ' + res.status + ').');
+  }
   return res.json();
 }
 
-async function getRandomMovie() {
-  // Pick a random page of popular movies, then a random movie from that page
-  const page = Math.floor(Math.random() * 20) + 1;
-  const data = await fetchJson(`${TMDB_BASE}/movie/popular?${TMDB_KEY}language=en-US&page=${page}`);
-  const movies = data.results.filter(m => m.poster_path && m.overview);
-  if (!movies.length) throw new Error('No movies found');
-  return movies[Math.floor(Math.random() * movies.length)];
-}
+const year = (m) => (m.release_date ? String(m.release_date).slice(0, 4) : '—');
+const rating = (m) => (typeof m.vote_average === 'number' && m.vote_average > 0 ? m.vote_average.toFixed(1) : null);
+const posterUrl = (p) => IMG + 'w500' + p;
+const backdropUrl = (p) => IMG + 'w1280' + p;
 
-async function getMovieDetails(tmdbId) {
-  return fetchJson(`${TMDB_BASE}/movie/${tmdbId}?${TMDB_KEY}language=en-US&append_to_response=keywords`);
-}
-
-function renderDetail(movie) {
-  currentMovie = movie;
-  document.getElementById('txtTitle').textContent = movie.title;
-  document.getElementById('txtYear').textContent = movie.release_date ? new Date(movie.release_date).getFullYear() : '—';
-  document.getElementById('txtRuntime').textContent = movie.runtime ? movie.runtime + ' min' : '—';
-  document.getElementById('txtRating').textContent = (movie.vote_average !== undefined) ? movie.vote_average.toFixed(1) + '/10' : '—';
-  document.getElementById('txtOverview').textContent = movie.overview || 'No overview available.';
-  document.getElementById('txtTmdbId').textContent = movie.id;
-
-  const tagsEl = document.getElementById('txtTags');
-  tagsEl.innerHTML = '';
-  (movie.genres || []).forEach(g => {
-    const t = document.createElement('span');
-    t.className = 'tag';
-    t.textContent = g.name;
-    tagsEl.appendChild(t);
-  });
-  if (movie.keywords && movie.keywords.keywords) {
-    movie.keywords.keywords.slice(0, 3).forEach(k => {
-      const t = document.createElement('span');
-      t.className = 'tag active';
-      t.textContent = k.name;
-      tagsEl.appendChild(t);
-    });
+function skeletons(n) {
+  for (let i = 0; i < n; i++) {
+    const d = document.createElement('div');
+    d.innerHTML = '<div class="skel skel-poster"></div><div class="skel skel-line" style="width:80%"></div><div class="skel skel-line" style="width:45%"></div>';
+    gridEl.appendChild(d);
   }
+}
 
-  const posterPath = movie.poster_path;
-  const img = document.getElementById('imgPoster');
-  if (posterPath) {
-    img.src = IMG_BASE + posterPath;
-    img.style.display = 'block';
-  } else {
-    img.style.display = 'none';
-    const holder = document.querySelector('.poster');
-    if (!document.getElementById('posterPlaceholder')) {
-      const ph = document.createElement('div');
-      ph.id = 'posterPlaceholder';
-      ph.className = 'poster-placeholder';
-      ph.textContent = 'NO POSTER';
-      holder.appendChild(ph);
+function addCards(movies) {
+  const frag = document.createDocumentFragment();
+  for (const m of movies) {
+    const card = document.createElement('button');
+    card.className = 'card';
+    card.type = 'button';
+    card.setAttribute('aria-label', m.title + ' (' + year(m) + ')');
+
+    const box = document.createElement('div');
+    box.className = 'card-poster';
+
+    const img = document.createElement('img');
+    img.src = posterUrl(m.poster_path);
+    img.alt = 'Poster of ' + m.title;
+    img.loading = 'lazy';
+    img.decoding = 'async';
+    img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+    box.appendChild(img);
+
+    const r = rating(m);
+    if (r) {
+      const badge = document.createElement('span');
+      badge.className = 'rating';
+      badge.textContent = '★ ' + r;
+      box.appendChild(badge);
     }
-  }
 
-  detailEl.classList.remove('hidden');
-  playerSection.classList.add('hidden');
-  btnPlay.disabled = true;
-  currentStream = null;
-  hideStatus();
+    const title = document.createElement('div');
+    title.className = 'card-title';
+    title.textContent = m.title;
+
+    const sub = document.createElement('div');
+    sub.className = 'card-year';
+    sub.textContent = year(m);
+
+    card.append(box, title, sub);
+    card.addEventListener('click', () => selectMovie(m, true));
+    frag.appendChild(card);
+  }
+  gridEl.appendChild(frag);
 }
 
-async function resolveLookMovieStream(tmdbId) {
-  // LookMovie has no public browser API. The PyEmbed-Api LookmovieResolver (Python)
-  // demonstrates that streams can be resolved from a TMDB ID, returning HLS URLs.
-  // In the browser we attempt a best-effort fetch of a resolver endpoint.
-  // Replace with your own backend resolver URL if you host the Python resolver.
-  // Deployed builds call the same-origin Vercel function; local files use the Docker backend.
-  const resolverBase = IS_LOCAL
-    ? 'http://localhost:8000/resolve/lookmovie'
-    : '/api';
-  const resolverUrl = resolverBase + '?tmdb_id=' + tmdbId + '&type=movie';
-  let res;
+async function loadPage(page) {
+  if (state.loading) return;
+  state.loading = true;
+  const first = page === 1;
+  if (first) {
+    gridEl.innerHTML = '';
+    skeletons(12);
+  } else {
+    btnMore.disabled = true;
+    btnMore.textContent = 'Loading…';
+  }
   try {
-    res = await fetch(resolverUrl);
+    const data = await api('/movie/popular?language=en-US&page=' + page);
+    const list = (data.results || []).filter((m) => m.poster_path);
+    if (first) gridEl.innerHTML = '';
+    addCards(list);
+    state.movies = state.movies.concat(list);
+    state.page = page;
+    state.total = data.total_results || state.movies.length;
+    el('gridCount').textContent = list.length + ' shown · ' + state.movies.length + ' loaded';
+    if (first) {
+      const pick = list[Math.floor(Math.random() * list.length)];
+      if (pick) selectMovie(pick, false);
+    }
+    if (page >= (data.total_pages || 1)) {
+      btnMore.disabled = true;
+      btnMore.textContent = 'No more movies';
+    } else {
+      btnMore.disabled = false;
+      btnMore.textContent = 'Load more movies';
+    }
   } catch (e) {
-    throw new Error('The resolver did not answer (network error or blocked request).');
+    if (first) {
+      gridEl.innerHTML = '';
+      const msg = document.createElement('p');
+      msg.style.color = 'var(--muted)';
+      msg.style.gridColumn = '1 / -1';
+      msg.textContent = 'Could not load movies: ' + e.message;
+      gridEl.appendChild(msg);
+    }
+    toast(e.message, 'err');
+  } finally {
+    state.loading = false;
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.detail || ('The resolver returned HTTP ' + res.status + '.'));
-  }
-  if (data.status !== 'success' || !data.playable_urls || !data.playable_urls.length) {
-    throw new Error('The resolver returned no stream URLs.');
-  }
-  // Prefer highest quality
-  const best = data.playable_urls.sort((a,b) => {
-    const qa = parseInt(a.quality) || 0;
-    const qb = parseInt(b.quality) || 0;
-    return qb - qa;
-  })[0];
-  return { url: best.url, quality: best.quality || 'HD', headers: best.headers || {} };
 }
 
-async function playStream(stream) {
-  currentStream = stream;
-  document.getElementById('txtSource').textContent = stream.url;
-  document.getElementById('txtQuality').textContent = stream.quality;
-  playerSection.classList.remove('hidden');
+function setHero(m) {
+  state.current = m;
+  state.hls && state.hls.destroy();
+  state.hls = null;
+  el('playerCard').classList.add('hidden');
 
-  if (hls) { hls.destroy(); hls = null; }
+  el('heroTitle').textContent = m.title || 'Unknown title';
+  el('heroBg').style.backgroundImage = m.backdrop_path
+    ? 'url("' + backdropUrl(m.backdrop_path) + '")'
+    : m.poster_path ? 'url("' + posterUrl(m.poster_path) + '")' : 'none';
+
+  const poster = el('heroPoster');
+  poster.innerHTML = '';
+  if (m.poster_path) {
+    const img = document.createElement('img');
+    img.src = posterUrl(m.poster_path);
+    img.alt = 'Poster of ' + m.title;
+    poster.appendChild(img);
+  }
+
+  const facts = el('heroFacts');
+  facts.innerHTML = '';
+  const bits = [];
+  const r = rating(m);
+  if (r) bits.push('<span class="star">★ ' + r + '</span>');
+  bits.push(year(m));
+  if (m.runtime) bits.push(m.runtime + ' min');
+  (m.genres || []).slice(0, 3).forEach((g) => bits.push(g.name));
+  facts.innerHTML = bits.map((b) => '<span>' + b + '</span>').join('<span style="opacity:.35">·</span>');
+
+  el('heroOverview').textContent = m.overview || 'No overview available.';
+
+  const tags = el('heroTags');
+  tags.innerHTML = '';
+  (m.keywords && m.keywords.keywords ? m.keywords.keywords.slice(0, 5) : []).forEach((k) => {
+    const t = document.createElement('span');
+    t.className = 'tag soft';
+    t.textContent = '#' + k.name;
+    tags.appendChild(t);
+  });
+
+  btnPlay.disabled = false;
+}
+
+async function selectMovie(listItem, scroll) {
+  setHero(listItem);
+  if (scroll) {
+    hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  el('btnPlay').textContent = '▶ Play stream';
+  try {
+    const detail = await api('/movie/' + listItem.id + '?language=en-US&append_to_response=keywords');
+    if (state.current && state.current.id === listItem.id) setHero(detail);
+  } catch (e) {
+    // Keep the list data if details fail; the poster and title still show.
+  }
+}
+
+async function pickRandom() {
+  btnPick.disabled = true;
+  btnPick.textContent = 'Loading…';
+  try {
+    const page = Math.floor(Math.random() * 10) + 1;
+    const data = await api('/movie/popular?language=en-US&page=' + page);
+    const list = (data.results || []).filter((m) => m.poster_path && m.backdrop_path);
+    if (!list.length) throw new Error('No movies found.');
+    const m = list[Math.floor(Math.random() * list.length)];
+    await selectMovie(m, true);
+    toast('Picked ' + m.title, 'ok');
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    btnPick.disabled = false;
+    btnPick.textContent = 'Pick a random movie';
+  }
+}
+
+async function playStream() {
+  const m = state.current;
+  if (!m) return;
+  const resolverBase = IS_LOCAL ? 'http://localhost:8000/resolve/lookmovie' : '/api';
+  btnPlay.disabled = true;
+  btnPlay.innerHTML = '<span class="spinner"></span> Resolving…';
+  try {
+    const res = await fetch(resolverBase + '?tmdb_id=' + m.id + '&type=movie');
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.detail || 'The resolver returned HTTP ' + res.status + '.');
+    if (data.status !== 'success' || !Array.isArray(data.playable_urls) || !data.playable_urls.length) {
+      throw new Error('The resolver returned no stream URLs.');
+    }
+    const best = data.playable_urls.slice().sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0))[0];
+    attachStream(m, best);
+  } catch (e) {
+    el('playerCard').classList.add('hidden');
+    toast('No stream: ' + e.message, 'err');
+    btnPlay.disabled = false;
+    btnPlay.textContent = '▶ Play stream';
+  }
+}
+
+function attachStream(movie, stream) {
+  const card = el('playerCard');
+  const video = el('videoPlayer');
+  card.classList.remove('hidden');
+  el('playerTitle').textContent = movie.title;
+  el('playerFoot').innerHTML = '';
+  const a = document.createElement('a');
+  a.href = stream.url;
+  a.textContent = 'Stream URL';
+  a.target = '_blank';
+  a.rel = 'noopener';
+  a.style.color = 'var(--accent)';
+  el('playerFoot').append('Source: ', a, ' · Quality: ' + (stream.quality || 'HD'));
+  card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  if (state.hls) { state.hls.destroy(); state.hls = null; }
   video.removeAttribute('src');
   video.load();
 
-  if (Hls.isSupported()) {
-    hls = new Hls({ startLevel: -1, autoStartLoad: true });
-    hls.loadSource(stream.url);
-    hls.attachMedia(video);
-    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+  if (window.Hls && Hls.isSupported()) {
+    state.hls = new Hls({ startLevel: -1 });
+    state.hls.loadSource(stream.url);
+    state.hls.attachMedia(video);
+    state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
       video.play().catch(() => {});
+      toast('Stream loaded.', 'ok');
       btnPlay.disabled = false;
-      setStatus('Stream loaded — press play on the video.', 'ok');
+      btnPlay.textContent = '▶ Play stream';
     });
-    hls.on(Hls.Events.ERROR, (e, data) => {
-      console.error('HLS error', data);
-      setStatus('Stream error: ' + (data.details || 'unknown'), 'err');
-    });
+    state.hls.on(Hls.Events.ERROR, (e, d) => toast('Stream error: ' + (d.details || 'unknown'), 'err'));
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = stream.url;
     video.play().catch(() => {});
     btnPlay.disabled = false;
-    setStatus('Stream loaded (native HLS) — press play.', 'ok');
+    btnPlay.textContent = '▶ Play stream';
   } else {
-    setStatus('HLS playback not supported in this browser.', 'err');
+    toast('This browser cannot play the stream.', 'err');
+    btnPlay.disabled = false;
+    btnPlay.textContent = '▶ Play stream';
   }
 }
 
-btnPick.addEventListener('click', async () => {
-  if (IS_LOCAL && !LOCAL_TMDB_API_KEY) {
-    setStatus('Set LOCAL_TMDB_API_KEY in this file to load movies from disk.', 'err');
-    return;
-  }
-  btnPick.disabled = true;
-  btnPick.textContent = 'LOADING...';
-  try {
-    hideStatus();
-    const popular = await getRandomMovie();
-    const detail = await getMovieDetails(popular.id);
-    renderDetail(detail);
-    setStatus('Movie loaded: ' + detail.title, 'ok');
-  } catch (e) {
-    setStatus('Error: ' + e.message, 'err');
-  } finally {
-    btnPick.disabled = false;
-    btnPick.textContent = 'PICK RANDOM MOVIE';
-  }
-});
+btnPick.addEventListener('click', pickRandom);
+el('btnAnother').addEventListener('click', pickRandom);
+btnPlay.addEventListener('click', playStream);
+btnMore.addEventListener('click', () => loadPage(state.page + 1));
+el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
-btnPlay.addEventListener('click', async () => {
-  if (!currentMovie) return;
-  btnPlay.disabled = true;
-  btnPlay.textContent = 'RESOLVING...';
-  try {
-    const stream = await resolveLookMovieStream(currentMovie.id);
-    document.getElementById('txtLmId').textContent = 'resolved';
-    await playStream(stream);
-  } catch (e) {
-    setStatus('No stream: ' + e.message, 'err');
-    btnPlay.disabled = false;
-    btnPlay.textContent = 'PLAY STREAM';
-  }
-});
+if (IS_LOCAL && !LOCAL_TMDB_API_KEY) {
+  el('heroTitle').textContent = 'Add a TMDB key to load movies';
+  el('heroOverview').textContent = 'Set LOCAL_TMDB_API_KEY in this file when you open it from disk.';
+} else {
+  loadPage(1);
+}
 </script>
-
 </body>
 </html>
