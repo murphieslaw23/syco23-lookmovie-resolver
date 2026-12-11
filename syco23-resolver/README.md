@@ -1,43 +1,109 @@
 # SYCO23 — LookMovie Stream Resolver
 
-Python backend that resolves LookMovie (lookmovie2.to) HLS stream URLs from a TMDB ID,
-designed to sit behind the SYCO23 random-movie-stream frontend.
+FastAPI app that turns a movie title (or TMDB ID) into a real LookMovie HLS
+stream URL. It also serves the frontend, so the page and the stream calls share
+one origin.
+
+## Why run it at home
+
+LookMovie answers normal home and office networks. It blocks most server
+networks, including Vercel. That is why the deployed page can show posters but
+cannot play. Run this app on your own computer and open the page from it.
+
+## Quick start with Docker
+
+1. Install Docker Desktop and start it.
+2. Put your TMDB key in a file named `.env` next to `docker-compose.yml`:
+
+   ```
+   TMDB_API_KEY=your_key_here
+   ```
+
+   You can copy `.env.example` and edit it.
+3. Start the app:
+
+   ```bash
+   cd syco23-resolver
+   docker compose up --build
+   ```
+
+4. Open <http://localhost:8000> in your browser.
+5. Pick a movie and press **Play stream**.
+
+The page comes from `../public` and is mounted read-only into the container, so
+page edits show up after a reload.
+
+## Quick start without Docker
+
+You need Python 3.10 or newer.
+
+```bash
+cd syco23-resolver
+python -m venv .venv
+. .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+# set the key for this shell
+# Windows PowerShell: $env:TMDB_API_KEY="your_key_here"
+export TMDB_API_KEY=your_key_here
+
+uvicorn app:app --host 0.0.0.0 --port 8000
+```
+
+Then open <http://localhost:8000>.
 
 ## Endpoints
 
+- `GET /` — the movie page
 - `GET /health` — health check
-- `GET /resolve/lookmovie?tmdb_id=550&type=movie` — resolve playable HLS streams
+- `GET /api/tmdb/<path>` — TMDB proxy (keeps the API key on this machine)
+- `GET /resolve/lookmovie?title=Fight%20Club&year=1999&tmdb_id=550` — resolve streams
+- `DELETE /cache/clear` — drop cached stream links
 
-## Response
+A successful answer looks like this:
 
 ```json
 {
   "status": "success",
-  "tmdb_id": "550",
+  "title": "Fight Club",
+  "year": 1999,
   "playable_urls": [
     {
-      "url": "https://cdn.example.com/stream.m3u8",
-      "quality": "1080p",
+      "url": "https://srv…/index.m3u8",
+      "quality": "480p",
       "type": "hls",
-      "headers": {"Referer": "https://lookmovie2.to", "User-Agent": "..."},
-      "server": "LookMovie"
+      "headers": {"Referer": "https://www.lookmovie2.to/movies/play/…"}
     }
   ]
 }
 ```
 
-## Run
+## What it does
 
-```bash
-cp .env.example .env
-# edit .env with your TMDB_API_KEY
-docker compose up --build
-```
+1. Search LookMovie with `/api/v1/movies/do-search/`.
+2. Pick the result whose title and year fit best.
+3. Open `/movies/play/<slug>` and read the stream token from the page.
+4. Ask `/api/v1/security/movie-access` for the stream URLs.
+5. Cache the result for 5 minutes (`CACHE_TTL_SECONDS`).
 
-The frontend expects this backend at the `resolveLookMovieStream()` endpoint. Update the
-`resolverUrl` in `public/index.html` to point at your deployed instance.
+Stream links are short-lived. If one expires, press Play again.
+
+## If playback fails
+
+- **LookMovie blocked this network (HTTP 403).** Your network is blocked. Try a
+  phone hotspot or another internet connection.
+- **No close match.** LookMovie does not have that title. Try another movie.
+- **The page shows no movies.** Check `TMDB_API_KEY` in `.env`, then restart.
+- **Port 8000 is busy.** Change the port in `docker-compose.yml` and open the
+  new one.
+
+## Use a resolver on another machine
+
+Add `?resolver=http://<host>:8000` to the page URL. The browser must be able to
+reach that host. Do not use an `http` resolver from the `https` deployed page:
+the browser blocks that mix.
 
 ## Legal
 
-LookMovie is an unlicensed streaming site. Stream URLs may be short-lived, region-blocked,
-or require specific headers. Verify legality in your jurisdiction before use.
+LookMovie is an unlicensed streaming site. Stream links may be short-lived,
+region-blocked or removed. Verify legality in your jurisdiction before use.

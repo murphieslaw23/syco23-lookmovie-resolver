@@ -1,66 +1,72 @@
-
 """
 SYCO23 — LookMovie Stream Resolver
-FastAPI backend that resolves LookMovie (lookmovie2.to) HLS stream URLs from a TMDB ID.
+FastAPI backend that resolves LookMovie (lookmovie2.to) HLS stream URLs.
 
-Caching layer:
-- Redis is used when REDIS_URL is set (production).
-- In-memory TTLCache is the zero-config fallback (development / single instance).
-- Resolved streams are cached by TMDB ID so repeated lookups don't re-scrape LookMovie.
-- HLS manifests are short-lived, so cache TTL is short (default 5 minutes).
+Flow (checked against the live site):
+1. Search the movie by title with /api/v1/movies/do-search/.
+2. Open /movies/play/<slug> and read window.movie_storage (id_movie, hash, expires).
+3. Ask /api/v1/security/movie-access for the stream URLs.
+4. Return the HLS playlist URLs.
+
+LookMovie blocks many hosting networks (Vercel, most clouds). Run this on a
+home or office network. It also serves the frontend at / so the page and the
+resolver share one origin (no CORS, no mixed content).
+
+Caching: Redis when REDIS_URL is set, in-memory TTLCache otherwise.
 """
 
 import os
 import re
-import logging
 import time
-from typing import List, Optional, Dict, Any
+import json
+import logging
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from urllib.parse import urlencode
 
 import httpx
-from bs4 import BeautifulSoup
-from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from cachetools import TTLCache
+from dotenv import load_dotenv
 
 load_dotenv()
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 log = logging.getLogger("syco23-resolver")
 
-app = FastAPI(title="SYCO23 LookMovie Resolver", version="1.1.0")
+app = FastAPI(title="SYCO23 LookMovie Resolver", version="2.0.0")
 
-LOOKMOVIE_BASE = "https://www.lookmovie2.to"
+LOOKMOVIE_BASE = os.getenv("LOOKMOVIE_BASE", "https://www.lookmovie2.to").rstrip("/")
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/124.0 Safari/537.36"
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
+BUILD_ID = os.getenv("BUILD_ID", "2.0.0")
 
-TMDB_API_KEY = os.getenv("TMDB_API_KEY", "")
-
-# Cache TTL for resolved streams (seconds). HLS manifests rotate fast.
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
-# Max number of cached entries in the in-memory fallback.
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
 
+# The frontend lives in ../public in the repo. Override with PAGE_DIR.
+_default_page = Path(__file__).resolve().parent.parent / "public"
+PAGE_DIR = Path(os.getenv("PAGE_DIR", str(_default_page)))
+
+# allow the page to call a resolver on another origin (e.g. LAN address)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # ---------------------------------------------------------------------------
-# Cache backend
+# Cache
 # ---------------------------------------------------------------------------
 
-class CacheBackend:
-    """Abstract cache: get/set resolved stream payloads keyed by tmdb_id."""
 
-    async def get(self, key: str) -> Optional[Dict[str, Any]]:
-        raise NotImplementedError
-
-    async def set(self, key: str, value: Dict[str, Any], ttl: int) -> None:
-        raise NotImplementedError
-
-
-class MemoryCache(CacheBackend):
-    """Zero-dependency in-memory TTL cache. Safe for single-process deployments."""
-
+class MemoryCache:
     def __init__(self, maxsize: int, ttl: int):
         self._cache = TTLCache(maxsize=maxsize, ttl=ttl)
 
@@ -71,101 +77,261 @@ class MemoryCache(CacheBackend):
         self._cache[key] = value
 
 
-class RedisCache(CacheBackend):
-    """Redis-backed cache for multi-instance deployments."""
-
+class RedisCache:
     def __init__(self, redis_url: str, ttl: int):
         import redis.asyncio as redis
+
         self._redis = redis.from_url(redis_url, decode_responses=True)
         self._ttl = ttl
 
     async def get(self, key: str) -> Optional[Dict[str, Any]]:
-        import json
         raw = await self._redis.get(key)
-        if raw is None:
-            return None
-        return json.loads(raw)
+        return json.loads(raw) if raw else None
 
     async def set(self, key: str, value: Dict[str, Any], ttl: int) -> None:
-        import json
-        await self._redis.setex(key, ttl, json(value))
+        await self._redis.setex(key, ttl, json.dumps(value))
 
 
-# Select cache backend
 REDIS_URL = os.getenv("REDIS_URL", "")
 if REDIS_URL:
-    cache: CacheBackend = RedisCache(REDIS_URL, CACHE_TTL_SECONDS)
-    log.info("Using Redis cache at %s", REDIS_URL)
+    cache = RedisCache(REDIS_URL, CACHE_TTL_SECONDS)
+    log.info("Using Redis cache")
 else:
     cache = MemoryCache(CACHE_MAXSIZE, CACHE_TTL_SECONDS)
     log.info("Using in-memory cache (maxsize=%d, ttl=%ds)", CACHE_MAXSIZE, CACHE_TTL_SECONDS)
 
+# TMDB proxy: keeps the API key on this machine and gives the page one origin.
+TMDB_API_KEY = os.getenv("TMDB_API_KEY", "").strip()
+TMDB_API = "https://api.themoviedb.org/3"
+tmdb_cache: TTLCache = TTLCache(maxsize=200, ttl=3600)
+
 
 # ---------------------------------------------------------------------------
-# Resolver
+# Helpers
 # ---------------------------------------------------------------------------
-
-HLS_RE = re.compile(r'https?://[^"\']+\.m3u8[^"\']*', re.IGNORECASE)
 
 
 class ResolverError(Exception):
-    pass
+    """LookMovie could not give us a stream. The message goes to the page."""
 
 
-async def fetch_html(client: httpx.AsyncClient, url: str) -> str:
-    from urllib.parse import urljoin
-    resp = await client.get(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml",
-            "Accept-Language": "en-US,en;q=0.9",
-            "Referer": LOOKMOVIE_BASE,
-        },
-        follow_redirects=True,
-        timeout=20,
-    )
+def _headers(referer: str = "") -> Dict[str, str]:
+    h = {
+        "User-Agent": USER_AGENT,
+        "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+    }
+    if referer:
+        h["Referer"] = referer
+    return h
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9 ]+", " ", (text or "").lower()).strip()
+
+
+def _pick_match(results: List[Dict[str, Any]], title: str, year: Optional[str]) -> Optional[Dict[str, Any]]:
+    """Choose the search result whose title and year fit best."""
+    want = _norm(title)
+    if not want:
+        return None
+
+    def score(row: Dict[str, Any]) -> int:
+        got = _norm(row.get("title") or "")
+        s = 0
+        if got == want:
+            s += 4
+        elif got.startswith(want):
+            s += 3
+        elif want in got:
+            s += 2
+        elif got and got in want:
+            s += 1
+        else:
+            return -1
+        if year and str(row.get("year") or "").isdigit():
+            diff = abs(int(row["year"]) - int(year))
+            if diff == 0:
+                s += 3
+            elif diff == 1:
+                s += 1
+            else:
+                s -= 2
+        return s
+
+    ranked = [(score(r), r) for r in results]
+    ranked = [x for x in ranked if x[0] > 0]
+    if not ranked:
+        return None
+    ranked.sort(key=lambda x: x[0], reverse=True)
+    return ranked[0][1]
+
+
+def _quality_from_key(key: str) -> str:
+    return key or "HD"
+
+
+async def _search(client: httpx.AsyncClient, title: str) -> List[Dict[str, Any]]:
+    try:
+        resp = await client.get(
+            f"{LOOKMOVIE_BASE}/api/v1/movies/do-search/",
+            params={"q": title},
+            headers={**_headers(f"{LOOKMOVIE_BASE}/movies"), "X-Requested-With": "XMLHttpRequest"},
+        )
+    except httpx.HTTPError as exc:
+        raise ResolverError("LookMovie did not answer the search request: %s" % exc) from exc
+
+    if resp.status_code == 403:
+        raise ResolverError(
+            "LookMovie blocked this network (HTTP 403). LookMovie allows home and office "
+            "networks, but blocks most server networks such as Vercel."
+        )
     if resp.status_code >= 400:
-        raise ResolverError(f"LookMovie returned HTTP {resp.status_code}")
+        raise ResolverError("LookMovie search returned HTTP %d." % resp.status_code)
+
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise ResolverError("LookMovie returned a search page that is not JSON.") from exc
+    return data.get("result") or []
+
+
+async def _play_page(client: httpx.AsyncClient, slug: str, title: str) -> str:
+    url = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
+    try:
+        resp = await client.get(url, headers=_headers("%s/movies" % LOOKMOVIE_BASE))
+    except httpx.HTTPError as exc:
+        raise ResolverError("LookMovie did not answer the play page: %s" % exc) from exc
+
+    if resp.status_code == 403:
+        raise ResolverError(
+            "LookMovie blocked this network (HTTP 403). Run the resolver on a home or "
+            "office network, where LookMovie answers normally."
+        )
+    if resp.status_code >= 400:
+        raise ResolverError("LookMovie play page returned HTTP %d." % resp.status_code)
     return resp.text
 
 
-def extract_hls_urls(html: str, page_url: str) -> List[str]:
-    """Extract candidate HLS manifest URLs from LookMovie page HTML."""
-    from urllib.parse import urljoin
-    urls: List[str] = []
+def _movie_storage(html: str) -> Dict[str, Any]:
+    match = re.search(r"movie_storage'\]\s*=\s*\{(.*?)\};", html, re.S)
+    if not match:
+        raise ResolverError("LookMovie sent a play page without stream details.")
+    blob = match.group(1)
 
-    for m in HLS_RE.finditer(html):
-        urls.append(urljoin(page_url, m.group(0)))
+    def field(pattern: str, text: str) -> Optional[str]:
+        m = re.search(pattern, blob)
+        return m.group(1) if m else None
 
-    soup = BeautifulSoup(html, "html.parser")
-    for tag in soup.find_all(["source", "video", "iframe"]):
-        src = tag.get("src") or tag.get("data-src")
-        if src and (".m3u8" in src.lower()):
-            urls.append(urljoin(page_url, src))
-
-    seen = set()
-    deduped: List[str] = []
-    for u in urls:
-        if u not in seen:
-            seen.add(u)
-            deduped.append(u)
-    return deduped
+    value = {
+        "id_movie": field(r"id_movie:\s*(\d+)", blob),
+        "hash": field(r'hash:\s*"([^"]+)"', blob),
+        "expires": field(r"expires:\s*(\d+)", blob),
+        "title": field(r"title:\s*'([^']*)'", blob),
+    }
+    if not value["id_movie"] or not value["hash"] or not value["expires"]:
+        raise ResolverError("LookMovie play page has no stream token. Try again.")
+    return value
 
 
-def normalize_quality(url: str) -> str:
-    low = url.lower()
-    if "1080" in low or "fhd" in low:
-        return "1080p"
-    if "720" in low or "hd" in low:
-        return "720p"
-    if "480" in low or "sd" in low:
-        return "480p"
-    return "HD"
+async def _streams(client: httpx.AsyncClient, slug: str, storage: Dict[str, Any]) -> Dict[str, Any]:
+    play_url = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
+    api = "%s/api/v1/security/movie-access" % LOOKMOVIE_BASE
+    try:
+        resp = await client.get(
+            api,
+            params={
+                "id_movie": storage["id_movie"],
+                "hash": storage["hash"],
+                "expires": storage["expires"],
+            },
+            headers={**_headers(play_url), "X-Requested-With": "XMLHttpRequest"},
+        )
+    except httpx.HTTPError as exc:
+        raise ResolverError("LookMovie did not answer the stream request: %s" % exc) from exc
+
+    if resp.status_code == 403:
+        raise ResolverError(
+            "LookMovie blocked this network (HTTP 403). Run the resolver on a home or "
+            "office network."
+        )
+    if resp.status_code >= 400:
+        raise ResolverError("LookMovie stream API returned HTTP %d." % resp.status_code)
+
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise ResolverError("LookMovie stream API returned an unexpected answer.") from exc
+
+    if not data.get("success"):
+        reason = data.get("reason") or data.get("error") or "no reason given"
+        if str(reason).upper() == "EXPIRED":
+            raise ResolverError(
+                "LookMovie says this stream link expired. Press Play again to get a new link."
+            )
+        raise ResolverError("LookMovie refused the stream: %s." % reason)
+
+    streams = {k: v for k, v in (data.get("streams") or {}).items() if v}
+    if not streams:
+        raise ResolverError("LookMovie has no stream for this movie right now.")
+    return {"streams": streams, "subtitles": data.get("subtitles") or []}
 
 
-def build_cache_key(tmdb_id: str) -> str:
-    return f"syco23:lookmovie:resolve:{tmdb_id}"
+async def resolve_movie(
+    client: httpx.AsyncClient,
+    title: str,
+    year: Optional[str] = None,
+) -> Dict[str, Any]:
+    results = await _search(client, title)
+    if not results:
+        raise ResolverError('LookMovie has no movie for the search "%s".' % title)
+
+    match = _pick_match(results, title, year)
+    if not match or not match.get("slug"):
+        raise ResolverError(
+            'LookMovie has no close match for "%s"%s.'
+            % (title, " (%s)" % year if year else "")
+        )
+
+    slug = match["slug"]
+    html = await _play_page(client, slug, title)
+    storage = _movie_storage(html)
+    payload = await _streams(client, slug, storage)
+
+    ordered = sorted(
+        payload["streams"].items(),
+        key=lambda kv: int(re.sub(r"\D", "", kv[0]) or 0),
+        reverse=True,
+    )
+    referer = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
+
+    return {
+        "title": match.get("title") or title,
+        "year": match.get("year"),
+        "lookmovie_slug": slug,
+        "play_page": referer,
+        "playable_urls": [
+            {
+                "url": url,
+                "quality": _quality_from_key(key),
+                "type": "hls",
+                "server": "LookMovie",
+                "headers": {"Referer": referer, "User-Agent": USER_AGENT},
+            }
+            for key, url in ordered
+        ],
+    }
+
+
+def _cache_key(tmdb_id: Optional[str], title: str, year: Optional[str]) -> str:
+    if tmdb_id:
+        return "syco23:lookmovie:resolve:%s" % tmdb_id
+    return "syco23:lookmovie:resolve:%s|%s" % (_norm(title), year or "")
+
+
+# ---------------------------------------------------------------------------
+# Routes
+# ---------------------------------------------------------------------------
 
 
 @app.get("/health")
@@ -174,95 +340,98 @@ async def health():
         "status": "ok",
         "service": "syco23-lookmovie-resolver",
         "cache": "redis" if REDIS_URL else "memory",
+        "version": BUILD_ID,
+        "tmdb": bool(TMDB_API_KEY),
+        "page": str(PAGE_DIR) if PAGE_DIR.exists() else None,
     }
 
 
 @app.get("/resolve/lookmovie")
+@app.get("/api")
 async def resolve_lookmovie(
-    tmdb_id: str = Query(..., description="TMDB movie ID"),
+    tmdb_id: str = Query("", description="TMDB movie ID (optional, used for caching)"),
+    title: str = Query("", description="Movie title, e.g. Fight Club"),
+    year: str = Query("", description="Release year, e.g. 1999"),
     type: str = Query("movie", description="media type (movie or tv)"),
 ):
     if type != "movie":
         raise HTTPException(status_code=400, detail="Only movies are supported")
 
-    key = build_cache_key(tmdb_id)
-
-    # 1) Check cache first
-    cached = await cache.get(key)
-    if cached is not None:
-        log.debug("Cache hit for tmdb_id=%s", tmdb_id)
-        return JSONResponse(cached)
-
-    # 2) Cache miss — resolve from LookMovie
-    candidate_urls = [
-        f"{LOOKMOVIE_BASE}/movies/play/{tmdb_id}-0",
-        f"{LOOKMOVIE_BASE}/movies/play/{tmdb_id}",
-    ]
-
-    headers_out = {
-        "Referer": LOOKMOVIE_BASE,
-        "User-Agent": USER_AGENT,
-    }
-
-    result = None
-    last_error = None
-
-    async with httpx.AsyncClient() as client:
-        for url in candidate_urls:
-            try:
-                html = await fetch_html(client, url)
-                hls_urls = extract_hls_urls(html, url)
-                if hls_urls:
-                    playable = [
-                        {
-                            "url": u,
-                            "quality": normalize_quality(u),
-                            "type": "hls",
-                            "headers": headers_out,
-                            "server": "LookMovie",
-                        }
-                        for u in hls_urls
-                    ]
-                    result = {
-                        "status": "success",
-                        "tmdb_id": tmdb_id,
-                        "playable_urls": playable,
-                        "cached_at": int(time.time()),
-                        "ttl_seconds": CACHE_TTL_SECONDS,
-                    }
-                    break
-            except ResolverError as exc:
-                last_error = exc
-                log.warning("Resolver attempt failed for %s: %s", url, exc)
-                continue
-
-    if result is None:
+    if not title.strip():
         raise HTTPException(
-            status_code=404,
-            detail=f"No LookMovie stream found for TMDB ID {tmdb_id}. "
-                   f"Last error: {str(last_error) if last_error else 'unknown'}",
+            status_code=400,
+            detail="Send the movie title, e.g. /resolve/lookmovie?title=Fight%20Club&year=1999",
         )
 
-    # 3) Write to cache
+    key = _cache_key(tmdb_id, title, year)
+    cached = await cache.get(key)
+    if cached is not None:
+        cached = dict(cached)
+        cached["cached"] = True
+        return JSONResponse(cached)
+
+    started = time.time()
+    try:
+        async with httpx.AsyncClient(follow_redirects=True, timeout=25) as client:
+            result = await resolve_movie(client, title.strip(), year.strip() or None)
+    except ResolverError as exc:
+        log.warning("Resolve failed for %r (%s): %s", title, year, exc)
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    result.update(
+        {
+            "status": "success",
+            "tmdb_id": tmdb_id or None,
+            "cached_at": int(time.time()),
+            "ttl_seconds": CACHE_TTL_SECONDS,
+            "took_ms": int((time.time() - started) * 1000),
+        }
+    )
     try:
         await cache.set(key, result, CACHE_TTL_SECONDS)
-        log.debug("Cached result for tmdb_id=%s (ttl=%ds)", tmdb_id, CACHE_TTL_SECONDS)
-    except Exception as exc:
-        # Cache write failure must not block the response
-        log.warning("Cache write failed for tmdb_id=%s: %s", tmdb_id, exc)
+    except Exception as exc:  # cache problems must not block playback
+        log.warning("Cache write failed: %s", exc)
 
     return JSONResponse(result)
 
 
+@app.get("/api/tmdb/{path:path}")
+async def tmdb_proxy(path: str, request: Request):
+    """Read-only TMDB passthrough, so the page never needs the API key."""
+    if not TMDB_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="TMDB_API_KEY is not set. Add it to the .env file next to docker-compose.yml.",
+        )
+
+    params = dict(request.query_params)
+    params["api_key"] = TMDB_API_KEY
+    key = path + "?" + urlencode(sorted(params.items()))
+    if key in tmdb_cache:
+        return JSONResponse(tmdb_cache[key])
+
+    try:
+        async with httpx.AsyncClient(timeout=20) as client:
+            resp = await client.get("%s/%s" % (TMDB_API, path), params=params)
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail="TMDB did not answer: %s" % exc)
+
+    try:
+        data = resp.json()
+    except ValueError:
+        raise HTTPException(status_code=502, detail="TMDB returned an unexpected answer.")
+
+    if resp.status_code == 200:
+        tmdb_cache[key] = data
+    return JSONResponse(data, status_code=resp.status_code)
+
+
 @app.delete("/cache/clear")
 async def clear_cache():
-    """Admin endpoint: flush all cached resolutions."""
-    # For memory cache we can't easily iterate; for redis we can flush the prefix.
-    # Simplest safe action: recreate the cache backend (drops in-memory entries).
     global cache
     if REDIS_URL:
         import redis.asyncio as redis
-        import json
+
         r = redis.from_url(REDIS_URL, decode_responses=True)
         keys = await r.keys("syco23:lookmovie:resolve:*")
         if keys:
@@ -274,6 +443,18 @@ async def clear_cache():
     return {"status": "cleared"}
 
 
+# Serve the page from the same origin, so the browser calls this resolver directly.
+if PAGE_DIR.exists():
+    @app.get("/")
+    async def index():
+        return FileResponse(str(PAGE_DIR / "index.html"))
+
+    app.mount("/", StaticFiles(directory=str(PAGE_DIR), html=True), name="page")
+else:
+    log.warning("Page folder not found: %s. Set PAGE_DIR to serve the page.", PAGE_DIR)
+
+
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))

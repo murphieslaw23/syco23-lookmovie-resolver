@@ -419,7 +419,7 @@
           <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
-        <p class="hint">Playback tries LookMovie. This server is blocked by LookMovie, so playback fails here.</p>
+        <p class="hint">Playback needs a LookMovie resolver on a network LookMovie allows. This deployed page cannot reach one. Run the resolver on your own network to watch.</p>
       </div>
     </div>
   </section>
@@ -445,7 +445,7 @@
     </div>
 
     <footer>
-      <strong>About playback.</strong> Stream playback does not work on this deployment. LookMovie blocks the server this site runs on, so every play request returns HTTP 403. The rest of the page uses TMDB for posters and movie details.
+      <strong>About playback.</strong> LookMovie blocks this server, so playback does not work on this deployment. Run the resolver on a home or office network and open the page from it, for example http://localhost:8000. The rest of the page uses TMDB for posters and movie details.
     </footer>
   </div>
 </main>
@@ -458,8 +458,8 @@
 // When this file is opened from disk, set LOCAL_TMDB_API_KEY and the browser calls TMDB itself.
 const IS_LOCAL = location.protocol === 'file:' || location.hostname === 'localhost';
 const LOCAL_TMDB_API_KEY = '';
-const TMDB = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
-const TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
+let TMDB = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
+let TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
 const IMG = 'https://image.tmdb.org/t/p/';
 
 const state = { movies: [], page: 1, current: null, hls: null, loading: false, total: 0 };
@@ -478,6 +478,33 @@ function toast(msg, kind = '') {
   toastEl.className = 'toast show ' + kind;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), kind === 'err' ? 8000 : 3500);
+}
+
+// Find a resolver that LookMovie allows: same origin first (this app serves the page),
+// then the deployed /api function, then a local Docker resolver.
+let resolverBase = null;
+async function getResolverBase() {
+  if (resolverBase !== null) return resolverBase;
+  const saved = new URLSearchParams(location.search).get('resolver') || '';
+  if (saved) return (resolverBase = saved.replace(/\/+$/, ''));
+  if (location.protocol !== 'file:') {
+    try {
+      const r = await fetch('/health', { cache: 'no-store' });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.service) {
+          TMDB = '/api/tmdb';
+          TMDB_KEY = '';
+          return (resolverBase = '');
+        }
+      }
+    } catch (e) {}
+    try {
+      const r = await fetch('/api/health', { cache: 'no-store' });
+      if (r.ok) return (resolverBase = '/api');
+    } catch (e) {}
+  }
+  return (resolverBase = 'http://localhost:8000');
 }
 
 async function api(path) {
@@ -671,11 +698,17 @@ async function pickRandom() {
 async function playStream() {
   const m = state.current;
   if (!m) return;
-  const resolverBase = IS_LOCAL ? 'http://localhost:8000/resolve/lookmovie' : '/api';
   btnPlay.disabled = true;
   btnPlay.innerHTML = '<span class="spinner"></span> Resolving…';
   try {
-    const res = await fetch(resolverBase + '?tmdb_id=' + m.id + '&type=movie');
+    const base = await getResolverBase();
+    const qs = new URLSearchParams({
+      tmdb_id: String(m.id),
+      title: m.title || '',
+      year: (m.release_date || '').slice(0, 4),
+      type: 'movie',
+    });
+    const res = await fetch(base + '/resolve/lookmovie?' + qs.toString());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || 'The resolver returned HTTP ' + res.status + '.');
     if (data.status !== 'success' || !Array.isArray(data.playable_urls) || !data.playable_urls.length) {
@@ -739,11 +772,11 @@ btnPlay.addEventListener('click', playStream);
 btnMore.addEventListener('click', () => loadPage(state.page + 1));
 el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
-if (IS_LOCAL && !LOCAL_TMDB_API_KEY) {
+if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
   el('heroTitle').textContent = 'Add a TMDB key to load movies';
   el('heroOverview').textContent = 'Set LOCAL_TMDB_API_KEY in this file when you open it from disk.';
 } else {
-  loadPage(1);
+  getResolverBase().then(() => loadPage(1));
 }
 </script>
 </body>
