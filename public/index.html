@@ -419,7 +419,7 @@
           <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
-        <p class="hint">Playback needs a LookMovie resolver on a network LookMovie allows. This deployed page cannot reach one. Run the resolver on your own network to watch.</p>
+        <p class="hint">Playback needs a LookMovie resolver on a network LookMovie allows. Here the resolver also carries the video, so the browser only talks to your machine.</p>
       </div>
     </div>
   </section>
@@ -445,7 +445,7 @@
     </div>
 
     <footer>
-      <strong>About playback.</strong> LookMovie blocks this server, so playback does not work on this deployment. Run the resolver on a home or office network and open the page from it, for example http://localhost:8000. The rest of the page uses TMDB for posters and movie details.
+      <strong>About playback.</strong> LookMovie blocks this server, so run the resolver on a home or office network and open the page from it, for example http://localhost:8000. The resolver fetches the video for you, so the browser only talks to your machine. The rest of the page uses TMDB for posters and movie details.
     </footer>
   </div>
 </main>
@@ -715,7 +715,7 @@ async function playStream() {
       throw new Error('The resolver returned no stream URLs.');
     }
     const best = data.playable_urls.slice().sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0))[0];
-    attachStream(m, best);
+    attachStream(m, best, base);
   } catch (e) {
     el('playerCard').classList.add('hidden');
     toast('No stream: ' + e.message, 'err');
@@ -724,19 +724,21 @@ async function playStream() {
   }
 }
 
-function attachStream(movie, stream) {
+function attachStream(movie, stream, base = '') {
   const card = el('playerCard');
   const video = el('videoPlayer');
   card.classList.remove('hidden');
   el('playerTitle').textContent = movie.title;
   el('playerFoot').innerHTML = '';
+  // The resolver proxies the stream, so the browser only talks to this machine.
+  const src = stream.proxy_url ? base + stream.proxy_url : stream.url;
   const a = document.createElement('a');
-  a.href = stream.url;
+  a.href = src;
   a.textContent = 'Stream URL';
   a.target = '_blank';
   a.rel = 'noopener';
   a.style.color = 'var(--accent)';
-  el('playerFoot').append('Source: ', a, ' · Quality: ' + (stream.quality || 'HD'));
+  el('playerFoot').append('Source: ', a, ' · Quality: ' + (stream.quality || 'HD'), stream.proxy_url ? ' · via your resolver' : '');
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   if (state.hls) { state.hls.destroy(); state.hls = null; }
@@ -745,7 +747,7 @@ function attachStream(movie, stream) {
 
   if (window.Hls && Hls.isSupported()) {
     state.hls = new Hls({ startLevel: -1 });
-    state.hls.loadSource(stream.url);
+    state.hls.loadSource(src);
     state.hls.attachMedia(video);
     state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
       video.play().catch(() => {});
@@ -753,9 +755,15 @@ function attachStream(movie, stream) {
       btnPlay.disabled = false;
       btnPlay.textContent = '▶ Play stream';
     });
-    state.hls.on(Hls.Events.ERROR, (e, d) => toast('Stream error: ' + (d.details || 'unknown'), 'err'));
+    // Small hiccups heal themselves. Only a fatal error stops playback.
+    state.hls.on(Hls.Events.ERROR, (e, d) => {
+      if (!d.fatal) return;
+      if (d.type === Hls.ErrorTypes.NETWORK_ERROR) { state.hls.startLoad(); return; }
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hls.recoverMediaError(); return; }
+      toast('Stream error: ' + (d.details || 'unknown'), 'err');
+    });
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-    video.src = stream.url;
+    video.src = src;
     video.play().catch(() => {});
     btnPlay.disabled = false;
     btnPlay.textContent = '▶ Play stream';

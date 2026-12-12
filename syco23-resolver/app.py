@@ -19,15 +19,16 @@ import os
 import re
 import time
 import json
+import ipaddress
 import logging
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urljoin, urlparse
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from cachetools import TTLCache
 from dotenv import load_dotenv
@@ -37,14 +38,14 @@ load_dotenv()
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 log = logging.getLogger("syco23-resolver")
 
-app = FastAPI(title="SYCO23 LookMovie Resolver", version="2.0.0")
+app = FastAPI(title="SYCO23 LookMovie Resolver", version="2.1.0")
 
 LOOKMOVIE_BASE = os.getenv("LOOKMOVIE_BASE", "https://www.lookmovie2.to").rstrip("/")
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-BUILD_ID = os.getenv("BUILD_ID", "2.0.0")
+BUILD_ID = os.getenv("BUILD_ID", "2.1.0")
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
@@ -99,6 +100,12 @@ if REDIS_URL:
 else:
     cache = MemoryCache(CACHE_MAXSIZE, CACHE_TTL_SECONDS)
     log.info("Using in-memory cache (maxsize=%d, ttl=%ds)", CACHE_MAXSIZE, CACHE_TTL_SECONDS)
+
+# Stream proxy: the browser only talks to this machine. The resolver fetches the
+# playlist and the video parts from the CDN, so a network that blocks the CDN
+# still plays. The proxy fetches only CDN hosts that a resolve gave us.
+PROXY_HOSTS: set = set()  # CDN hosts that a resolve gave us
+PLAYLIST_LIMIT = 4 * 1024 * 1024
 
 # TMDB proxy: keeps the API key on this machine and gives the page one origin.
 TMDB_API_KEY = os.getenv("TMDB_API_KEY", "").strip()
@@ -167,8 +174,55 @@ def _pick_match(results: List[Dict[str, Any]], title: str, year: Optional[str]) 
     return ranked[0][1]
 
 
-def _quality_from_key(key: str) -> str:
-    return key or "HD"
+def _public_host(host: str) -> bool:
+    """Refuse IP addresses and bare names, so the proxy cannot reach local hosts."""
+    if "." not in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return True
+    return False
+
+
+def _allow(url: str) -> None:
+    """Remember a CDN host from a resolve, so the proxy may fetch it."""
+    host = (urlparse(url).hostname or "").lower()
+    if host and _public_host(host):
+        PROXY_HOSTS.add(host)
+
+
+def _remember(result: Dict[str, Any]) -> None:
+    """Allow the hosts of a resolve result, so a cached answer still plays."""
+    for item in result.get("playable_urls") or []:
+        _allow(item.get("url", ""))
+
+
+def _proxy_path(target: str) -> str:
+    """A path the browser can call on this resolver to read the target."""
+    return "/stream/proxy?" + urlencode({"url": target})
+
+
+def _rewrite_playlist(text: str, base_url: str) -> str:
+    """Point every playlist link back at the proxy, so no CDN call leaves the browser."""
+    out: List[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            out.append(line)
+            continue
+        if stripped.startswith("#"):
+            def repl(match: "re.Match[str]") -> str:
+                absolute = urljoin(base_url, match.group(2))
+                _allow(absolute)
+                return match.group(1) + _proxy_path(absolute) + match.group(3)
+
+            out.append(re.sub(r'(URI=")([^"]+)(")', repl, line))
+            continue
+        target = urljoin(base_url, stripped)
+        _allow(target)
+        out.append(_proxy_path(target))
+    return "\n".join(out) + "\n"
 
 
 async def _search(client: httpx.AsyncClient, title: str) -> List[Dict[str, Any]]:
@@ -196,7 +250,7 @@ async def _search(client: httpx.AsyncClient, title: str) -> List[Dict[str, Any]]
     return data.get("result") or []
 
 
-async def _play_page(client: httpx.AsyncClient, slug: str, title: str) -> str:
+async def _play_page(client: httpx.AsyncClient, slug: str) -> str:
     url = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
     try:
         resp = await client.get(url, headers=_headers("%s/movies" % LOOKMOVIE_BASE))
@@ -294,7 +348,7 @@ async def resolve_movie(
         )
 
     slug = match["slug"]
-    html = await _play_page(client, slug, title)
+    html = await _play_page(client, slug)
     storage = _movie_storage(html)
     payload = await _streams(client, slug, storage)
 
@@ -305,7 +359,7 @@ async def resolve_movie(
     )
     referer = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
 
-    return {
+    result = {
         "title": match.get("title") or title,
         "year": match.get("year"),
         "lookmovie_slug": slug,
@@ -313,14 +367,17 @@ async def resolve_movie(
         "playable_urls": [
             {
                 "url": url,
-                "quality": _quality_from_key(key),
+                "quality": key or "HD",
                 "type": "hls",
                 "server": "LookMovie",
                 "headers": {"Referer": referer, "User-Agent": USER_AGENT},
+                "proxy_url": _proxy_path(url),
             }
             for key, url in ordered
         ],
     }
+    _remember(result)
+    return result
 
 
 def _cache_key(tmdb_id: Optional[str], title: str, year: Optional[str]) -> str:
@@ -368,6 +425,7 @@ async def resolve_lookmovie(
     if cached is not None:
         cached = dict(cached)
         cached["cached"] = True
+        _remember(cached)
         return JSONResponse(cached)
 
     started = time.time()
@@ -393,6 +451,81 @@ async def resolve_lookmovie(
         log.warning("Cache write failed: %s", exc)
 
     return JSONResponse(result)
+
+
+@app.get("/stream/proxy")
+async def stream_proxy(
+    request: Request,
+    url: str = Query(..., description="Full CDN URL, given by the resolver"),
+):
+    """Fetch a playlist or video part for the browser, with the right headers."""
+    target = url.strip()
+    parsed = urlparse(target)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme not in ("http", "https") or host not in PROXY_HOSTS:
+        raise HTTPException(
+            status_code=403,
+            detail="The resolver does not know this stream link. Press Play again to get a new one.",
+        )
+
+    headers = {"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
+    byte_range = request.headers.get("range")
+    if byte_range:
+        headers["Range"] = byte_range
+
+    client = httpx.AsyncClient(follow_redirects=True, timeout=30)
+    try:
+        upstream = await client.send(
+            client.build_request("GET", target, headers=headers), stream=True
+        )
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail="The stream server did not answer: %s" % exc)
+
+    if upstream.status_code >= 400:
+        code = upstream.status_code
+        await upstream.aclose()
+        await client.aclose()
+        raise HTTPException(status_code=502, detail="The stream server returned HTTP %d." % code)
+
+    final_url = str(upstream.url)
+    content_type = upstream.headers.get("content-type", "").lower()
+    playlist = urlparse(final_url).path.lower().endswith(".m3u8") or "mpegurl" in content_type
+
+    if playlist:
+        try:
+            body = await upstream.aread()
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+        if len(body) > PLAYLIST_LIMIT:
+            raise HTTPException(status_code=502, detail="The stream playlist is too large.")
+        text = _rewrite_playlist(body.decode("utf-8", "replace"), final_url)
+        return Response(
+            content=text,
+            media_type="application/vnd.apple.mpegurl",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    # Send video parts as they arrive, so a big file never sits in memory.
+    async def body():
+        try:
+            async for chunk in upstream.aiter_raw():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    out_headers = {"Cache-Control": "no-store", "Accept-Ranges": "bytes"}
+    for name in ("content-range", "content-length"):
+        if name in upstream.headers:
+            out_headers[name] = upstream.headers[name]
+    return StreamingResponse(
+        body(),
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type", "application/octet-stream"),
+        headers=out_headers,
+    )
 
 
 @app.get("/api/tmdb/{path:path}")

@@ -58,6 +58,7 @@ Then open <http://localhost:8000>.
 - `GET /health` — health check
 - `GET /api/tmdb/<path>` — TMDB proxy (keeps the API key on this machine)
 - `GET /resolve/lookmovie?title=Fight%20Club&year=1999&tmdb_id=550` — resolve streams
+- `GET /stream/proxy?url=<cdn url>&ref=<play page>` — stream proxy (see below)
 - `DELETE /cache/clear` — drop cached stream links
 
 A successful answer looks like this:
@@ -70,6 +71,7 @@ A successful answer looks like this:
   "playable_urls": [
     {
       "url": "https://srv…/index.m3u8",
+      "proxy_url": "/stream/proxy?url=https%3A%2F%2Fsrv…%2Findex.m3u8",
       "quality": "480p",
       "type": "hls",
       "headers": {"Referer": "https://www.lookmovie2.to/movies/play/…"}
@@ -77,6 +79,19 @@ A successful answer looks like this:
   ]
 }
 ```
+
+## Stream proxy
+
+The resolver reads the stream for the browser. The page loads `/stream/proxy`,
+not the CDN. The proxy sends a browser `User-Agent`, rewrites the playlist, and
+passes the video parts with byte ranges. The browser only talks to your machine.
+This also works when your network blocks the CDN.
+
+You can leave the `Referer` header off: the CDN answers without it (checked).
+
+The proxy only fetches hosts that a `/resolve/lookmovie` answer gave it. It
+refuses IP addresses and bare host names, so it cannot reach your local network.
+It also sends video parts as they arrive, so a big file never sits in memory.
 
 ## What it does
 
@@ -94,6 +109,8 @@ Stream links are short-lived. If one expires, press Play again.
   phone hotspot or another internet connection.
 - **No close match.** LookMovie does not have that title. Try another movie.
 - **The page shows no movies.** Check `TMDB_API_KEY` in `.env`, then restart.
+- **The resolver does not know this stream link.** The link went stale, or the
+  resolver restarted. Press Play again.
 - **Port 8000 is busy.** Change the port in `docker-compose.yml` and open the
   new one.
 
