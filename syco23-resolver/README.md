@@ -96,10 +96,18 @@ It also sends video parts as they arrive, so a big file never sits in memory.
 ## What it does
 
 1. Search LookMovie with `/api/v1/movies/do-search/`.
-2. Pick the result whose title and year fit best.
-3. Open `/movies/play/<slug>` and read the stream token from the page.
-4. Ask `/api/v1/security/movie-access` for the stream URLs.
-5. Cache the result for 5 minutes (`CACHE_TTL_SECONDS`).
+2. Ask TMDB for the runtime and IMDb ID of the film (from `tmdb_id`, or a
+   TMDB title search when you give no ID).
+3. Order the results. A LookMovie slug starts with the IMDb ID, so that result
+   goes first.
+4. Open `/movies/play/<slug>` and read the title, the year and the stream token
+   from the page. Skip the page when its title or year does not fit.
+5. Read the video length from the playlist. Skip it when it is far from the TMDB
+   runtime (more than 15% or 15 minutes off). This catches a page that claims
+   the right film but plays another one.
+6. Try up to three results. Ask `/api/v1/security/movie-access` for the stream
+   URLs of the first page that passes.
+7. Cache the result for 5 minutes (`CACHE_TTL_SECONDS`).
 
 Stream links are short-lived. If one expires, press Play again.
 
@@ -108,6 +116,8 @@ Stream links are short-lived. If one expires, press Play again.
 - **LookMovie blocked this network (HTTP 403).** Your network is blocked. Try a
   phone hotspot or another internet connection.
 - **No close match.** LookMovie does not have that title. Try another movie.
+- **LookMovie has no real film for "…".** The title, the year or the video
+  length does not fit any result. The message says what LookMovie has instead.
 - **The page shows no movies.** Check `TMDB_API_KEY` in `.env`, then restart.
 - **The resolver does not know this stream link.** The link went stale, or the
   resolver restarted. Press Play again.

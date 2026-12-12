@@ -38,14 +38,14 @@ load_dotenv()
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 log = logging.getLogger("syco23-resolver")
 
-app = FastAPI(title="SYCO23 LookMovie Resolver", version="2.1.0")
+app = FastAPI(title="SYCO23 LookMovie Resolver", version="2.2.0")
 
 LOOKMOVIE_BASE = os.getenv("LOOKMOVIE_BASE", "https://www.lookmovie2.to").rstrip("/")
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-BUILD_ID = os.getenv("BUILD_ID", "2.1.0")
+BUILD_ID = os.getenv("BUILD_ID", "2.2.0")
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
@@ -137,41 +137,68 @@ def _norm(text: str) -> str:
     return re.sub(r"[^a-z0-9 ]+", " ", (text or "").lower()).strip()
 
 
-def _pick_match(results: List[Dict[str, Any]], title: str, year: Optional[str]) -> Optional[Dict[str, Any]]:
-    """Choose the search result whose title and year fit best."""
-    want = _norm(title)
-    if not want:
-        return None
-
-    def score(row: Dict[str, Any]) -> int:
-        got = _norm(row.get("title") or "")
-        s = 0
-        if got == want:
-            s += 4
-        elif got.startswith(want):
+def _score(row: Dict[str, Any], want: str, year: Optional[str]) -> int:
+    got = _norm(row.get("title") or "")
+    if not got:
+        return -1
+    if got == want:
+        s = 4
+    elif got.startswith(want) or want in got:
+        s = 3
+    elif got in want:
+        s = 1
+    else:
+        return -1
+    if year and str(row.get("year") or "").isdigit():
+        diff = abs(int(row["year"]) - int(year))
+        if diff == 0:
             s += 3
-        elif want in got:
-            s += 2
-        elif got and got in want:
+        elif diff == 1:
             s += 1
         else:
-            return -1
-        if year and str(row.get("year") or "").isdigit():
-            diff = abs(int(row["year"]) - int(year))
-            if diff == 0:
-                s += 3
-            elif diff == 1:
-                s += 1
-            else:
-                s -= 2
-        return s
+            s -= 2
+    return s
 
-    ranked = [(score(r), r) for r in results]
-    ranked = [x for x in ranked if x[0] > 0]
-    if not ranked:
-        return None
+
+def _candidates(
+    results: List[Dict[str, Any]],
+    title: str,
+    year: Optional[str],
+    imdb_id: str = "",
+) -> List[Dict[str, Any]]:
+    """Order the search results by fit. A LookMovie slug begins with the IMDb ID."""
+    want = _norm(title)
+    if not want:
+        return []
+    ranked = []
+    for row in results:
+        if not row.get("slug"):
+            continue
+        s = _score(row, want, year)
+        if s <= 0:
+            continue
+        if imdb_id and str(row["slug"]).startswith(imdb_id):
+            s += 10
+        ranked.append((s, row))
     ranked.sort(key=lambda x: x[0], reverse=True)
-    return ranked[0][1]
+    return [row for _, row in ranked][:3]
+
+
+def _page_matches(storage: Dict[str, Any], title: str, year: Optional[str]) -> bool:
+    """Check the title and year printed on the LookMovie page."""
+    page_title = _norm(storage.get("title") or "")
+    want = _norm(title)
+    if page_title and page_title != want and want not in page_title:
+        return False
+    got_year = str(storage.get("year") or "")
+    if year and got_year.isdigit() and abs(int(got_year) - int(year)) > 1:
+        return False
+    return True
+
+
+def _minutes_label(minutes: float) -> str:
+    total = int(round(minutes))
+    return "%d h %02d min" % (total // 60, total % 60)
 
 
 def _public_host(host: str) -> bool:
@@ -282,6 +309,7 @@ def _movie_storage(html: str) -> Dict[str, Any]:
         "hash": field(r'hash:\s*"([^"]+)"', blob),
         "expires": field(r"expires:\s*(\d+)", blob),
         "title": field(r"title:\s*'([^']*)'", blob),
+        "year": field(r"year:\s*'([^']*)'", blob),
     }
     if not value["id_movie"] or not value["hash"] or not value["expires"]:
         raise ResolverError("LookMovie play page has no stream token. Try again.")
@@ -331,53 +359,152 @@ async def _streams(client: httpx.AsyncClient, slug: str, storage: Dict[str, Any]
     return {"streams": streams, "subtitles": data.get("subtitles") or []}
 
 
+async def _tmdb_search(client: httpx.AsyncClient, title: str, year: Optional[str]) -> str:
+    """TMDB ID for a title, when the caller did not send one."""
+    if not (TMDB_API_KEY and title):
+        return ""
+    key = "tmdb:search:%s|%s" % (_norm(title), year or "")
+    if key in tmdb_cache:
+        return str(tmdb_cache[key] or "")
+    params = {"api_key": TMDB_API_KEY, "query": title}
+    if year:
+        params["year"] = year
+    try:
+        resp = await client.get("%s/search/movie" % TMDB_API, params=params)
+        rows = resp.json().get("results") or []
+    except (httpx.HTTPError, ValueError):
+        rows = []
+    found = ""
+    for row in rows:
+        if _norm(row.get("title") or "") == _norm(title):
+            found = str(row.get("id") or "")
+            break
+    tmdb_cache[key] = found
+    return found
+
+
+async def _tmdb_movie(
+    client: httpx.AsyncClient,
+    tmdb_id: str,
+    title: str = "",
+    year: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Title, runtime and IMDb ID from TMDB. Empty when it is not available."""
+    if not TMDB_API_KEY:
+        return {}
+    if not tmdb_id.strip().isdigit():
+        tmdb_id = await _tmdb_search(client, title, year)
+        if not tmdb_id:
+            return {}
+    key = "tmdb:" + tmdb_id.strip()
+    if key in tmdb_cache:
+        return tmdb_cache[key]
+    try:
+        resp = await client.get(
+            "%s/movie/%s" % (TMDB_API, tmdb_id.strip()),
+            params={"api_key": TMDB_API_KEY},
+        )
+        data = resp.json() if resp.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        data = {}
+    tmdb_cache[key] = data
+    return data
+
+
+async def _stream_minutes(client: httpx.AsyncClient, url: str, referer: str) -> Optional[float]:
+    """Length of the video in minutes, read from its playlist."""
+    try:
+        resp = await client.get(url, headers=_headers(referer))
+    except httpx.HTTPError:
+        return None
+    if resp.status_code != 200:
+        return None
+    seconds = sum(float(x) for x in re.findall(r"#EXTINF:([0-9.]+)", resp.text))
+    return seconds / 60 if seconds else None
+
+
 async def resolve_movie(
     client: httpx.AsyncClient,
     title: str,
     year: Optional[str] = None,
+    tmdb_id: str = "",
 ) -> Dict[str, Any]:
     results = await _search(client, title)
     if not results:
         raise ResolverError('LookMovie has no movie for the search "%s".' % title)
 
-    match = _pick_match(results, title, year)
-    if not match or not match.get("slug"):
-        raise ResolverError(
-            'LookMovie has no close match for "%s"%s.'
-            % (title, " (%s)" % year if year else "")
+    info = await _tmdb_movie(client, tmdb_id, title, year)
+    runtime = int(info.get("runtime") or 0)
+    imdb_id = str(info.get("imdb_id") or "").replace("tt", "", 1)
+    label = "%s%s" % (title, " (%s)" % year if year else "")
+
+    candidates = _candidates(results, title, year, imdb_id)
+    if not candidates:
+        raise ResolverError('LookMovie has no film that matches "%s".' % label)
+
+    rejected: List[str] = []
+    for match in candidates:
+        slug = match["slug"]
+        html = await _play_page(client, slug)
+        storage = _movie_storage(html)
+
+        if not _page_matches(storage, title, year):
+            log.info("Skip %s: page says %r (%s)", slug, storage.get("title"), storage.get("year"))
+            rejected.append(
+                'the page says "%s (%s)" instead' % (storage.get("title"), storage.get("year"))
+            )
+            continue
+
+        payload = await _streams(client, slug, storage)
+        referer = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
+
+        if runtime:
+            best_key = max(
+                payload["streams"], key=lambda k: int(re.sub(r"\D", "", k) or 0)
+            )
+            minutes = await _stream_minutes(client, payload["streams"][best_key], referer)
+            if minutes and abs(minutes - runtime) > max(15, runtime * 0.15):
+                log.warning(
+                    "Skip %s: stream is %.0f min, TMDB says %d min", slug, minutes, runtime
+                )
+                rejected.append(
+                    "the file runs %s, not %s"
+                    % (_minutes_label(minutes), _minutes_label(runtime))
+                )
+                continue
+
+        ordered = sorted(
+            payload["streams"].items(),
+            key=lambda kv: int(re.sub(r"\D", "", kv[0]) or 0),
+            reverse=True,
         )
 
-    slug = match["slug"]
-    html = await _play_page(client, slug)
-    storage = _movie_storage(html)
-    payload = await _streams(client, slug, storage)
+        result = {
+            "title": match.get("title") or title,
+            "year": match.get("year"),
+            "lookmovie_slug": slug,
+            "play_page": referer,
+            "playable_urls": [
+                {
+                    "url": url,
+                    "quality": key or "HD",
+                    "type": "hls",
+                    "server": "LookMovie",
+                    "headers": {"Referer": referer, "User-Agent": USER_AGENT},
+                    "proxy_url": _proxy_path(url),
+                }
+                for key, url in ordered
+            ],
+        }
+        _remember(result)
+        return result
 
-    ordered = sorted(
-        payload["streams"].items(),
-        key=lambda kv: int(re.sub(r"\D", "", kv[0]) or 0),
-        reverse=True,
-    )
-    referer = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
-
-    result = {
-        "title": match.get("title") or title,
-        "year": match.get("year"),
-        "lookmovie_slug": slug,
-        "play_page": referer,
-        "playable_urls": [
-            {
-                "url": url,
-                "quality": key or "HD",
-                "type": "hls",
-                "server": "LookMovie",
-                "headers": {"Referer": referer, "User-Agent": USER_AGENT},
-                "proxy_url": _proxy_path(url),
-            }
-            for key, url in ordered
-        ],
-    }
-    _remember(result)
-    return result
+    if rejected:
+        raise ResolverError(
+            'LookMovie has no real film for "%s". What it lists does not fit: %s.'
+            % (label, "; ".join(rejected))
+        )
+    raise ResolverError('LookMovie has no close match for "%s".' % label)
 
 
 def _cache_key(tmdb_id: Optional[str], title: str, year: Optional[str]) -> str:
@@ -431,7 +558,9 @@ async def resolve_lookmovie(
     started = time.time()
     try:
         async with httpx.AsyncClient(follow_redirects=True, timeout=25) as client:
-            result = await resolve_movie(client, title.strip(), year.strip() or None)
+            result = await resolve_movie(
+                client, title.strip(), year.strip() or None, tmdb_id.strip()
+            )
     except ResolverError as exc:
         log.warning("Resolve failed for %r (%s): %s", title, year, exc)
         raise HTTPException(status_code=404, detail=str(exc))
