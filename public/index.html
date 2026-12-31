@@ -379,6 +379,16 @@
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: clamp(12px, 1.8vw, 20px);
   }
+  .discovery-section { margin: 2rem 0 0; }
+  .discovery-heading { display:flex; align-items:baseline; justify-content:space-between; gap:1rem; margin-bottom:.875rem; }
+  .discovery-heading h2 { font-size:1.125rem; letter-spacing:-.02em; }
+  .discovery-heading p { color:var(--muted); font-size:.75rem; }
+  .discovery-rail { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(8.5rem, 11rem); gap:clamp(.75rem,1.8vw,1.125rem); overflow-x:auto; overscroll-behavior-x:contain; padding:.125rem .125rem .875rem; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:#394050 transparent; }
+  .discovery-rail .card-wrap { scroll-snap-align:start; }
+  .discovery-rail .card-poster { aspect-ratio:2/3; }
+  .discovery-status { color:var(--muted); font-size:.8125rem; padding:.75rem 0; }
+  .discovery-section[hidden] { display:none; }
+  @media(max-width:520px) { .discovery-section { margin-top:1.5rem; } .discovery-heading { margin-bottom:.625rem; } .discovery-heading h2 { font-size:1rem; } .discovery-rail { grid-auto-columns:minmax(7.5rem, 42vw); margin-right:-1rem; padding-right:1rem; } }
   .empty-msg {
     grid-column: 1 / -1;
     color: var(--muted);
@@ -760,6 +770,13 @@
       <div class="player-foot" id="playerFoot"></div>
     </section>
 
+    <div id="discovery" aria-label="TMDB discovery rankings">
+      <section class="discovery-section" id="discovery-trending"><div class="discovery-heading"><h2>Trending this week</h2><p>Most talked about</p></div><div class="discovery-rail" id="rail-trending"><p class="discovery-status">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-popular"><div class="discovery-heading"><h2>Most popular</h2><p>TMDB popularity</p></div><div class="discovery-rail" id="rail-popular"><p class="discovery-status">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-top-rated"><div class="discovery-heading"><h2>Top rated</h2><p>Highest audience scores</p></div><div class="discovery-rail" id="rail-top-rated"><p class="discovery-status">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-current"><div class="discovery-heading"><h2 id="current-heading">Now playing</h2><p id="current-caption">Currently in cinemas</p></div><div class="discovery-rail" id="rail-current"><p class="discovery-status">Loading…</p></div></section>
+    </div>
+
     <div class="section">
       <h2 id="gridTitle"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Popular movies</h2>
       <span id="gridCount"></span>
@@ -948,7 +965,7 @@ function skeletons(n) {
   }
 }
 
-function addCards(movies) {
+function addCards(movies, target = gridEl) {
   const frag = document.createDocumentFragment();
   for (const m of movies) {
     const wrap = document.createElement('div');
@@ -1063,6 +1080,7 @@ function renderWatchlist() {
   updateWatchlistControl();
 }
 function openWatchlist() {
+  setDiscoveryVisibility(false);
   if (state.view === 'watchlist') {
     state.view = 'popular';
     state.query = '';
@@ -1125,6 +1143,45 @@ function resetHero(title, overview) {
   setPlayButtonLabel();
 }
 
+const discoveryConfig = {
+  movie: [
+    { key: 'trending', path: '/trending/movie/week?language=en-US' },
+    { key: 'popular', path: '/movie/popular?language=en-US' },
+    { key: 'top-rated', path: '/movie/top_rated?language=en-US' },
+    { key: 'current', path: '/movie/now_playing?language=en-US' },
+  ],
+  tv: [
+    { key: 'trending', path: '/trending/tv/week?language=en-US' },
+    { key: 'popular', path: '/tv/popular?language=en-US' },
+    { key: 'top-rated', path: '/tv/top_rated?language=en-US' },
+    { key: 'current', path: '/tv/on_the_air?language=en-US' },
+  ],
+};
+let discoveryRequest = 0;
+async function loadDiscovery(mode = state.mode) {
+  const request = ++discoveryRequest;
+  const isTv = mode === 'tv';
+  el('current-heading').textContent = isTv ? 'Currently on air' : 'Now playing';
+  el('current-caption').textContent = isTv ? 'Currently airing series' : 'Currently in cinemas';
+  for (const item of discoveryConfig[mode]) {
+    const rail = el('rail-' + item.key);
+    rail.innerHTML = '<p class="discovery-status">Loading…</p>';
+    try {
+      const data = await api(item.path);
+      if (request !== discoveryRequest || state.mode !== mode) return;
+      const results = (data.results || []).filter(m => m && m.id && (m.poster_path || m.backdrop_path)).slice(0, 12);
+      rail.innerHTML = '';
+      if (results.length) addCards(results, rail);
+      else rail.innerHTML = '<p class="discovery-status">No titles available right now.</p>';
+    } catch (error) {
+      if (request !== discoveryRequest) return;
+      rail.innerHTML = '<p class="discovery-status">This list could not be loaded.</p>';
+    }
+  }
+}
+function setDiscoveryVisibility(visible) {
+  el('discovery').hidden = !visible;
+}
 async function loadPage(page) {
   const first = page === 1;
   if (!first && state.loading) return;
@@ -1136,6 +1193,7 @@ async function loadPage(page) {
   const genreId = state.genreId;
   const noun = pluralNoun(mode);
   state.loading = true;
+  setDiscoveryVisibility(view === 'popular');
   if (first) {
     state.movies = [];
     state.total = 0;
@@ -1737,6 +1795,7 @@ function setMode(mode) {
   updateBrowseControls();
   renderGenreChips();
   loadGenres(mode);
+  loadDiscovery(mode);
   loadPage(1);
 }
 
@@ -1776,6 +1835,7 @@ async function loadGenres(mode) {
 }
 
 function applyView() {
+  setDiscoveryVisibility(state.view === 'popular');
   state.movies = [];
   state.page = 1;
   state.total = 0;
@@ -1885,6 +1945,7 @@ if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
     updateBrowseControls();
     renderGenreChips();
     loadGenres(state.mode);
+    loadDiscovery(state.mode);
     loadPage(1);
   });
 }
