@@ -16,6 +16,7 @@ Vercel functions are stateless, so proxy links are signed with an HMAC instead
 of kept in a memory allowlist. Only public host names are fetched.
 """
 
+import asyncio
 import hashlib
 import hmac
 import ipaddress
@@ -37,7 +38,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("syco23-resolver")
 
-BUILD_ID = "3.5.0"
+BUILD_ID = "3.6.0"
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
@@ -56,6 +57,14 @@ LOOKMOVIE_PROXY = os.getenv("LOOKMOVIE_PROXY", "").strip()
 # Optional shared token. When set, resolve and stream proxy calls need it, so
 # strangers cannot spend the LookMovie proxy bandwidth.
 ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
+# LookMovie sometimes answers HTTP 500/502 for a short time under load. Retry
+# those errors inside a total time budget that fits the function time limit.
+LOOKMOVIE_RETRY_ATTEMPTS = max(1, int(os.getenv("LOOKMOVIE_RETRY_ATTEMPTS", "6")))
+LOOKMOVIE_RETRY_TIMEOUT = float(os.getenv("LOOKMOVIE_RETRY_TIMEOUT", "6"))
+LOOKMOVIE_RETRY_DELAY = float(os.getenv("LOOKMOVIE_RETRY_DELAY", "0.3"))
+LOOKMOVIE_RETRY_MAX_DELAY = float(os.getenv("LOOKMOVIE_RETRY_MAX_DELAY", "1.5"))
+LOOKMOVIE_BUDGET_SECONDS = float(os.getenv("LOOKMOVIE_BUDGET_SECONDS", "20"))
+LOOKMOVIE_RETRY_STATUSES = {408, 425, 429, 500, 502, 503, 504}
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
@@ -102,6 +111,67 @@ def _lm_client(timeout: float = 25) -> httpx.AsyncClient:
     if LOOKMOVIE_PROXY:
         kwargs["proxy"] = LOOKMOVIE_PROXY
     return httpx.AsyncClient(**kwargs)
+
+
+def _lm_deadline() -> float:
+    """Time limit for all LookMovie API calls in one resolve request."""
+    return time.monotonic() + LOOKMOVIE_BUDGET_SECONDS
+
+
+async def _lm_get(
+    client: httpx.AsyncClient,
+    url: str,
+    params: Optional[Dict[str, Any]] = None,
+    headers: Optional[Dict[str, str]] = None,
+    deadline: Optional[float] = None,
+) -> httpx.Response:
+    """GET a LookMovie API URL and retry short server or network failures."""
+    last_exc: Optional[httpx.HTTPError] = None
+    last_resp: Optional[httpx.Response] = None
+    for attempt in range(1, LOOKMOVIE_RETRY_ATTEMPTS + 1):
+        timeout = LOOKMOVIE_RETRY_TIMEOUT
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.1 and attempt > 1:
+                break
+            timeout = max(0.5, min(timeout, remaining))
+        try:
+            resp = await client.get(url, params=params, headers=headers, timeout=timeout)
+        except httpx.HTTPError as exc:
+            last_exc, last_resp = exc, None
+            log.warning(
+                "LookMovie request error (attempt %d/%d): %s",
+                attempt,
+                LOOKMOVIE_RETRY_ATTEMPTS,
+                exc,
+            )
+        else:
+            last_exc, last_resp = None, resp
+            if resp.status_code not in LOOKMOVIE_RETRY_STATUSES:
+                return resp
+            log.warning(
+                "LookMovie returned HTTP %d (attempt %d/%d)",
+                resp.status_code,
+                attempt,
+                LOOKMOVIE_RETRY_ATTEMPTS,
+            )
+        if attempt >= LOOKMOVIE_RETRY_ATTEMPTS:
+            break
+        delay = min(
+            LOOKMOVIE_RETRY_MAX_DELAY,
+            LOOKMOVIE_RETRY_DELAY * (2 ** (attempt - 1)),
+        )
+        if deadline is not None:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.1:
+                break
+            delay = min(delay, remaining)
+        await asyncio.sleep(max(0.0, delay))
+    if last_resp is not None:
+        return last_resp
+    if last_exc is not None:
+        raise last_exc
+    raise httpx.TimeoutException("LookMovie retry time limit reached")
 
 
 def _public_host(host: str) -> bool:
@@ -308,14 +378,19 @@ async def _tmdb_tv(
 
 
 async def _search(
-    client: httpx.AsyncClient, title: str, media_type: str = "movie"
+    client: httpx.AsyncClient,
+    title: str,
+    media_type: str = "movie",
+    deadline: Optional[float] = None,
 ) -> List[Dict[str, Any]]:
     kind = "shows" if media_type == "tv" else "movies"
     try:
-        resp = await client.get(
+        resp = await _lm_get(
+            client,
             "%s/v2/%s/search" % (LOOKMOVIE_API, kind),
             params={"q": title, "perPage": 20},
             headers=_lm_headers(),
+            deadline=deadline,
         )
     except httpx.HTTPError as exc:
         raise ResolverError("LookMovie did not answer the search request: %s" % exc) from exc
@@ -324,6 +399,11 @@ async def _search(
         raise ResolverError(
             "LookMovie blocked this server's network (HTTP 403). "
             "Set LOOKMOVIE_PROXY, or run the local resolver."
+        )
+    if resp.status_code >= 500:
+        raise ResolverError(
+            "LookMovie is having server trouble (HTTP %d). Try again in a moment."
+            % resp.status_code
         )
     if resp.status_code >= 400:
         raise ResolverError("LookMovie search returned HTTP %d." % resp.status_code)
@@ -340,16 +420,21 @@ async def _search(
 
 
 async def _view(
-    client: httpx.AsyncClient, slug: str, media_type: str = "movie"
+    client: httpx.AsyncClient,
+    slug: str,
+    media_type: str = "movie",
+    deadline: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Title details. A movie has streams and subtitles; a series has episodes."""
     kind = "shows" if media_type == "tv" else "movies"
     expand = "episodes" if media_type == "tv" else "streams,subtitles,watch-history"
     try:
-        resp = await client.get(
+        resp = await _lm_get(
+            client,
             "%s/v2/%s/view" % (LOOKMOVIE_API, kind),
             params={"slug": slug, "expand": expand},
             headers=_lm_headers(),
+            deadline=deadline,
         )
     except httpx.HTTPError as exc:
         raise ResolverError("LookMovie did not answer the title page: %s" % exc) from exc
@@ -358,6 +443,11 @@ async def _view(
         raise ResolverError(
             "LookMovie blocked this server's network (HTTP 403). "
             "Set LOOKMOVIE_PROXY, or run the local resolver."
+        )
+    if resp.status_code >= 500:
+        raise ResolverError(
+            "LookMovie is having server trouble (HTTP %d). Try again in a moment."
+            % resp.status_code
         )
     if resp.status_code >= 400:
         raise ResolverError("LookMovie title page returned HTTP %d." % resp.status_code)
@@ -371,13 +461,19 @@ async def _view(
     return data
 
 
-async def _episode_view(client: httpx.AsyncClient, episode_id: str) -> Dict[str, Any]:
+async def _episode_view(
+    client: httpx.AsyncClient,
+    episode_id: str,
+    deadline: Optional[float] = None,
+) -> Dict[str, Any]:
     """Episode details plus the real HLS stream links and subtitles."""
     try:
-        resp = await client.get(
+        resp = await _lm_get(
+            client,
             "%s/v2/episodes/view" % LOOKMOVIE_API,
             params={"id": episode_id, "expand": "streams,subtitles"},
             headers=_lm_headers(),
+            deadline=deadline,
         )
     except httpx.HTTPError as exc:
         raise ResolverError("LookMovie did not answer the episode page: %s" % exc) from exc
@@ -386,6 +482,11 @@ async def _episode_view(client: httpx.AsyncClient, episode_id: str) -> Dict[str,
         raise ResolverError(
             "LookMovie blocked this server's network (HTTP 403). "
             "Set LOOKMOVIE_PROXY, or run the local resolver."
+        )
+    if resp.status_code >= 500:
+        raise ResolverError(
+            "LookMovie is having server trouble (HTTP %d). Try again in a moment."
+            % resp.status_code
         )
     if resp.status_code >= 400:
         raise ResolverError("LookMovie episode page returned HTTP %d." % resp.status_code)
@@ -467,7 +568,8 @@ async def resolve_movie(
     if not title.strip():
         raise ResolverError("The movie title is missing.")
 
-    results = await _search(client, title)
+    deadline = _lm_deadline()
+    results = await _search(client, title, deadline=deadline)
     if not results:
         raise ResolverError('LookMovie has no movie for the search "%s".' % title)
 
@@ -482,7 +584,7 @@ async def resolve_movie(
     rejected: List[str] = []
     for match in candidates:
         slug = match["slug"]
-        page = await _view(client, slug)
+        page = await _view(client, slug, deadline=deadline)
         if not _page_matches(page, title, year):
             log.info("Skip %s: page says %r (%s)", slug, page.get("title"), page.get("year"))
             rejected.append(
@@ -542,7 +644,8 @@ async def resolve_tv(
     if not title.strip():
         raise ResolverError("The series title is missing.")
 
-    results = await _search(client, title, "tv")
+    deadline = _lm_deadline()
+    results = await _search(client, title, "tv", deadline=deadline)
     if not results:
         raise ResolverError('LookMovie has no series for the search "%s".' % title)
 
@@ -557,7 +660,7 @@ async def resolve_tv(
     rejected: List[str] = []
     for match in candidates:
         slug = match["slug"]
-        page = await _view(client, slug, "tv")
+        page = await _view(client, slug, "tv", deadline=deadline)
         if not _page_matches(page, title, year):
             log.info("Skip %s: page says %r (%s)", slug, page.get("title"), page.get("year"))
             rejected.append(
@@ -580,7 +683,7 @@ async def resolve_tv(
             rejected.append("it has no season %d episode %d" % (season, episode))
             continue
 
-        ep_page = await _episode_view(client, str(episode_id))
+        ep_page = await _episode_view(client, str(episode_id), deadline=deadline)
         ordered, subtitles = _stream_payload(ep_page)
         if not ordered:
             raise ResolverError("LookMovie has no stream for this episode right now.")

@@ -130,6 +130,12 @@ player for every movie and episode that has tracks.
    the series name, first air year and IMDb ID.
 8. Cache the result for 5 minutes (`CACHE_TTL_SECONDS`).
 
+LookMovie API calls retry HTTP 408, 425, 429, 500, 502, 503 and 504 answers and
+network errors with a short backoff. Defaults: 6 attempts, 6 seconds per try,
+0.3 second base delay, and a 20 second budget for one resolve. Change them with
+`LOOKMOVIE_RETRY_ATTEMPTS`, `LOOKMOVIE_RETRY_TIMEOUT`, `LOOKMOVIE_RETRY_DELAY`,
+and `LOOKMOVIE_BUDGET_SECONDS`.
+
 Stream links are short-lived and tied to the IP that resolved them. If one
 expires, press Play again.
 
@@ -137,6 +143,9 @@ expires, press Play again.
 
 - **LookMovie blocked this network (HTTP 403).** Your network is blocked. Try a
   phone hotspot or another internet connection, or set `LOOKMOVIE_PROXY`.
+- **LookMovie is having server trouble (HTTP 500/502/503/504).** LookMovie's
+  own API is down or overloaded. The resolver already retries for up to 20
+  seconds. Wait a little and press Play again.
 - **No close match.** LookMovie does not have that title. Try another movie.
 - **LookMovie has no real film for "…".** The title, the year or the video
   length does not fit any result. The message says what LookMovie has instead.

@@ -36,6 +36,20 @@ Then open <http://localhost:8000>; the page and the resolver share one origin.
 
 See `syco23-resolver/README.md` for the steps without Docker.
 
+## Retries
+
+LookMovie sometimes answers HTTP 500 or 502 for a short time under load. The
+resolver retries those server errors and network errors with a short backoff
+(6 tries and a 20 second total budget for one resolve). If every try fails, the
+page shows `LookMovie is having server trouble (HTTP 502). Try again in a
+moment.` Retries use the same proxy as the first request.
+
+You can change these settings in the environment:
+`LOOKMOVIE_RETRY_ATTEMPTS` (default 6), `LOOKMOVIE_RETRY_TIMEOUT` (seconds per
+try, default 6), `LOOKMOVIE_RETRY_DELAY` (base delay in seconds, default 0.3),
+and `LOOKMOVIE_BUDGET_SECONDS` (total time for LookMovie API calls in one
+resolve, default 20).
+
 ## Browse and search
 
 The page loads popular movies and series from TMDB by default. Use the search
