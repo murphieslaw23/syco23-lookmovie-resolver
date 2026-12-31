@@ -1,9 +1,9 @@
-# syco23-lookmovie-resolver
-SYCO23 random movie and series stream frontend with LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV stream resolvers
+# CINEWIRE
+CINEWIRE movie and series discovery and streaming frontend with LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV stream resolvers
 
 ## Structure
 
-- `public/index.html` — the movie and series page (source switch LookMovie /
+- `public/index.html` — the CINEWIRE movie and series page (source switch LookMovie /
   Skonflix / s.to / WatchLuna / Koddo / StreamXTV, EN / GER language toggle,
   Movies/Series switch, search box, genre filters, season and episode pickers,
   subtitle menu). Vercel serves it and the `/api` function.
@@ -38,7 +38,8 @@ deployed backend gets HTTP 403:
 - Set `LOOKMOVIE_PROXY=http://user:pass@host:port` in the Vercel project
   (Settings → Environment Variables) to a proxy with a stable exit IP, then
   redeploy. One proxy is used for the API and for the stream, so the IP stays
-  the same. `socks5://` works too (adds `socksio`).
+  the same. `socks5://` works too (adds `socksio`). If LookMovie blocks the
+  proxy exit IP, use a proxy with an allowed residential IP.
 - Or run the resolver on your own network, where LookMovie answers directly:
 
 ```bash
@@ -56,8 +57,8 @@ See `syco23-resolver/README.md` for the steps without Docker.
 LookMovie sometimes answers HTTP 500 or 502 for a short time under load. The
 resolver retries those server errors and network errors with a short backoff
 (6 tries and a 20 second total budget for one resolve). If every try fails, the
-page shows `LookMovie is having server trouble (HTTP 502). Try again in a
-moment.` Retries use the same proxy as the first request.
+page shows `LookMovie is having a service outage (HTTP 502).` and the service
+update from LookMovie's site. Retries use the same proxy as the first request.
 
 You can change these settings in the environment:
 `LOOKMOVIE_RETRY_ATTEMPTS` (default 6), `LOOKMOVIE_RETRY_TIMEOUT` (seconds per
@@ -154,6 +155,15 @@ keeps one cache entry per `lang` but returns its English title and streams.
 The choice is saved in the browser. Switching language reloads the current
 list in the new language.
 
+## Watchlist
+
+Save movies and series with the bookmark control on each poster. The Watchlist
+header control opens the saved collection; the Movies/Series switch filters it
+by media type. Saved entries persist in the current browser using the
+`cinewire:watchlist` local-storage key. No account or server-side sync is
+required, and the collection is local to that browser/device. Removing a saved
+title updates the collection immediately.
+
 ## Access token
 
 Set `ACCESS_TOKEN` in the Vercel project (Production) and redeploy to require a
@@ -166,12 +176,12 @@ not set (the local resolver default), the resolver stays open.
 
 ## Deployment
 
-- The Vercel project `syco23-lookmovie-resolver` is linked to this GitHub
+- The Vercel project currently linked to this GitHub
   repository. A push to `main` deploys `public/index.html`, the shared
   `api/_resolvers.py` and `api/_backend_shared.py` modules and the FastAPI
-  function `api/index.py` (routes
-  under `/api`, plus `/resolve/lookmovie`, `/resolve/skonflix`, `/resolve/sto`,
-  `/resolve/watchluna`, `/resolve/koddo`, `/resolve/streamxtv` and
+  function `api/index.py` (routes under `/api`, plus `/resolve/lookmovie`,
+  `/resolve/skonflix`, `/resolve/sto`, `/resolve/watchluna`, `/resolve/koddo`,
+  `/resolve/streamxtv` and
   `/stream/proxy` rewrites).
 - The Docker build uses the repository root as its build context, so the image
   can copy both shared modules next to the local app. `docker-compose.yml` sets

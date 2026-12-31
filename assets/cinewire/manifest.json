@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "product": "CINEWIRE",
+  "brandVisibility": "CINEWIRE only; no SYCO23 affiliation in public-facing output",
+  "assets": [
+    {
+      "id": "cinewire-brand-identity-sheet-v1",
+      "name": "IMG_0814.jpeg",
+      "type": "image/jpeg",
+      "purpose": "User-supplied visual identity sheet used for direct review and derivative preparation",
+      "source": {
+        "provider": "user_upload",
+        "filename": "IMG_0814.jpeg",
+        "width": 1536,
+        "height": 1536,
+        "reviewedAt": "2026-12-31"
+      },
+      "status": "reviewed_with_notes",
+      "qa": {
+        "verdict": "pass_with_notes",
+        "checks": {
+          "wordmark": "pass",
+          "three_slat_mark": "pass",
+          "app_icon": "pass",
+          "six_glyphs": "pass_with_notes",
+          "palette": "pass",
+          "legacy_brand_absence": "pass"
+        },
+        "notes": [
+          "JPEG source is 1536x1536 rather than original 2048x2048 PNG.",
+          "Standalone raster crops were prepared; inspect compression and edges at actual device sizes.",
+          "Vector SVG mark, app icon and navigation icon sprite are now committed for frontend use.",
+          "The SVGs are clean vector redraws of the supplied mark and simplified glyph interpretations, not exact raster crops."
+        ]
+      },
+      "derivatives": [
+        "public/assets/cinewire-mark.svg",
+        "public/assets/cinewire-app-icon.svg",
+        "public/assets/cinewire-icons.svg",
+        "cinewire-brand-assets-v1.zip"
+      ],
+      "integration": {
+        "status": "svg_assets_committed_frontend_header_integrated",
+        "target": "public/assets"
+      }
+    }
+  ]
+}

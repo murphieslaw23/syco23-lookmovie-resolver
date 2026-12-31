@@ -3,19 +3,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SYCO23 — Movie &amp; Series Stream</title>
-<meta name="description" content="Search movies and series by title or genre, look at the poster and details, and try to stream it.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23ffb54d'/%3E%3C/svg%3E">
+<title>CINEWIRE — Movies &amp; Series</title>
+<meta name="description" content="Discover movies and series with CINEWIRE. Search by title or genre, explore title details, and access available streams.">
+<link rel="icon" type="image/svg+xml" href="/assets/cinewire-mark.svg">
+<link rel="apple-touch-icon" href="/assets/cinewire-app-icon.svg">
 <style>
   :root {
     --bg: #0b0c0f;
     --panel: #14161b;
     --panel-2: #1a1d23;
     --line: #262a33;
-    --text: #f2f3f5;
-    --muted: #9aa0aa;
-    --accent: #ffb54d;
-    --accent-2: #ff7a45;
+    --text: #f3ece1;
+    --muted: #a69c90;
+    --accent: #c18b5a;
+    --accent-2: #996147;
     --good: #6ee7a8;
     --bad: #ff7b7b;
     --radius: 14px;
@@ -48,6 +49,8 @@
     border-bottom: 1px solid var(--line);
   }
   .brand {
+    text-decoration: none;
+    color: inherit;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -55,12 +58,10 @@
     font-weight: 800;
     letter-spacing: 2px;
   }
-  .brand .dot {
-    width: 10px; height: 10px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    box-shadow: 0 0 14px rgba(255, 181, 77, 0.7);
-  }
+  .brand-mark { width: 34px; height: 34px; flex: 0 0 auto; display: block; }
+  .ui-icon { width: 16px; height: 16px; flex: 0 0 auto; display: inline-block; vertical-align: -3px; }
+  .section h2 .ui-icon { width: 19px; height: 19px; margin-right: 7px; }
+  .eyebrow .ui-icon { width: 15px; height: 15px; }
   .brand small {
     display: block;
     font-size: 9px;
@@ -87,11 +88,11 @@
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-primary {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    background: var(--accent);
     border-color: transparent;
-    color: #1a1205;
+    color: #19130f;
   }
-  .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #ffc470, #ff8a5c); border-color: transparent; }
+  .btn-primary:hover:not(:disabled) { background: #d09b6d; border-color: transparent; }
   .btn-ghost { background: transparent; }
   .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
   .switch {
@@ -114,7 +115,7 @@
     white-space: nowrap;
   }
   .switch-btn:hover:not(.active) { color: var(--text); }
-  .switch-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a1205; }
+  .switch-btn.active { background: var(--accent); color: #19130f; }
   .source-switch .switch-btn { padding: 7px 10px; }
   .lang-switch .switch-btn { padding: 7px 9px; letter-spacing: 0.4px; }
 
@@ -222,6 +223,8 @@
     align-self: center;
   }
   .hero-poster img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-rating { position: absolute; z-index: 2; top: .875rem; right: .875rem; display: inline-flex; align-items: center; gap: .25rem; padding: .45rem .7rem; border: 1px solid rgba(255,255,255,.16); border-radius: .65rem; background: rgba(8,9,11,.78); color: #e6b77f; font-size: .875rem; font-weight: 750; backdrop-filter: blur(12px); box-shadow: 0 4px 18px rgba(0,0,0,.24); }
+  .hero-rating.hidden { display: none; }
   .hero-content { min-width: 0; }
   .eyebrow {
     display: inline-flex;
@@ -378,12 +381,29 @@
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: clamp(12px, 1.8vw, 20px);
   }
+  .discovery-section { margin: 2rem 0 0; }
+  .discovery-heading { display:flex; align-items:baseline; justify-content:space-between; gap:1rem; margin-bottom:.875rem; }
+  .discovery-heading h2 { font-size:1.125rem; letter-spacing:-.02em; }
+  .discovery-heading p { color:var(--muted); font-size:.75rem; }
+  .discovery-rail { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(8.5rem, 11rem); gap:clamp(.75rem,1.8vw,1.125rem); overflow-x:auto; overscroll-behavior-x:contain; padding:.125rem .125rem .875rem; scroll-snap-type:x proximity; scrollbar-width:thin; scrollbar-color:#394050 transparent; }
+  .discovery-rail .card-wrap { scroll-snap-align:start; }
+  .discovery-rail .card-poster { aspect-ratio:2/3; }
+  .discovery-status { color:var(--muted); font-size:.8125rem; padding:.75rem 0; }
+  .discovery-section[hidden] { display:none; }
+  @media(max-width:520px) { .discovery-section { margin-top:1.5rem; } .discovery-heading { margin-bottom:.625rem; } .discovery-heading h2 { font-size:1rem; } .discovery-rail { grid-auto-columns:minmax(7.5rem, 42vw); margin-right:-1rem; padding-right:1rem; } }
   .empty-msg {
     grid-column: 1 / -1;
     color: var(--muted);
     font-size: 14px;
     padding: 18px 0;
   }
+  .card-wrap { position: relative; min-width: 0; }
+  .card-wrap .card { width: 100%; }
+  .card-save { position: absolute; z-index: 3; top: 8px; left: 8px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 9px; color: #f3ece1; background: rgba(18,18,20,.82); backdrop-filter: blur(8px); cursor: pointer; }
+  .card-save[aria-pressed="true"] { color: #f3e5d2; background: #a94e25; border-color: #c9823c; }
+  .card-save .ui-icon { width: 18px; height: 18px; }
+  .watchlist-nav { display: inline-flex; align-items: center; gap: 7px; }
+  .watchlist-count { min-width: 18px; padding: 1px 5px; border-radius: 10px; background: rgba(193,139,90,.18); color: var(--accent); font-size: 11px; text-align: center; }
   .card {
     text-align: left;
     background: none;
@@ -496,6 +516,10 @@
     max-width: 80ch;
   }
   footer strong { color: #d8dde5; }
+  .playback-help { max-width: 62ch; }
+  .playback-help summary { display: inline-flex; align-items: center; gap: .5rem; color: var(--text); font-weight: 650; cursor: pointer; }
+  .playback-help summary::marker { color: var(--accent); }
+  .playback-help p { margin-top: .75rem; color: var(--muted); }
 
   /* ---------- Access token gate ---------- */
   .token-gate {
@@ -568,15 +592,116 @@
     .source-switch .switch-btn { padding: 5px 7px; font-size: 11px; }
     .lang-switch .switch-btn { padding: 5px 7px; font-size: 11px; }
   }
+
+  /* ---------- Responsive cinema experience ---------- */
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .hero { scroll-margin-top: 5.5rem; }
+  .hero-inner { max-width: 1240px; }
+  .hero-poster { width: min(100%, 14.375rem); }
+  .hero-content { max-width: 52rem; }
+  .browse { padding: 1rem; }
+  .search-box { align-items: stretch; }
+  .search-box input { min-height: 2.75rem; }
+  .btn, .switch-btn, .genre-chip { min-height: 2.5rem; }
+  .card-save { width: 2.625rem; height: 2.625rem; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: clamp(.875rem, 1.8vw, 1.375rem); }
+  .mobile-nav { display: none; }
+  .section { scroll-margin-top: 5.5rem; }
+  .player-card { scroll-margin-top: 5.5rem; }
+
+  @media (max-width: 720px) {
+    body { padding-bottom: calc(5.25rem + env(safe-area-inset-bottom)); }
+    header { padding: .75rem 1rem; min-height: 4.25rem; }
+    .brand { gap: .625rem; font-size: 1rem; letter-spacing: .12em; }
+    .brand-mark { width: 2rem; height: 2rem; }
+    .header-actions { gap: .375rem; }
+    .header-actions > .switch,
+    .header-actions > #btnPick,
+    .header-actions > #btnWatchlist,
+    .header-actions > #btnTop { display: none; }
+    .browse { margin-top: .875rem; padding: .75rem; gap: .75rem; }
+    .search-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
+    .search-box input { width: 100%; min-width: 0; min-height: 2.875rem; font-size: 1rem; }
+    .search-box #btnSearch { min-height: 2.875rem; padding-inline: .875rem; }
+    .search-box #btnClear { grid-column: 1 / -1; min-height: 2.5rem; }
+    .genre-row { gap: .5rem; margin-inline: -.25rem; padding: .125rem .25rem .375rem; }
+    .genre-chip { min-height: 2.375rem; padding-inline: .875rem; }
+    .hero { border-radius: var(--radius); min-height: 0; }
+    .hero-inner { grid-template-columns: clamp(6.25rem, 27vw, 8.5rem) minmax(0, 1fr); align-items: start; gap: clamp(.875rem, 3.5vw, 1.25rem); padding: 1.25rem 1rem 1.375rem; }
+    .hero-poster { width: 100%; align-self: start; border-radius: .625rem; }
+    .hero-content { min-width: 0; }
+    .eyebrow { margin-bottom: .5rem; font-size: .625rem; letter-spacing: .12em; }
+    .hero h1 { font-size: clamp(1.25rem, 5vw, 1.75rem); line-height: 1.1; margin-bottom: .5rem; }
+    .facts { gap: .25rem .5rem; margin-bottom: .625rem; font-size: .6875rem; }
+    .overview { font-size: .8125rem; line-height: 1.5; -webkit-line-clamp: 4; margin-bottom: .75rem; }
+    .tags { gap: .375rem; margin-bottom: .75rem; }
+    .tag { padding: .25rem .5rem; font-size: .625rem; }
+    .hero-actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+    .hero-actions .btn { width: 100%; min-height: 2.625rem; }
+    .hero-actions #btnAnother { display: none; }
+    .episode-picker { grid-column: 1 / -1; gap: .5rem; margin-bottom: .75rem; }
+    .picker-label { display: grid; gap: .25rem; font-size: .6875rem; }
+    .select { max-width: 100%; min-height: 2.5rem; }
+    .hint { display: none; }
+    .player-card { margin-top: 1rem; }
+    .player-head { padding: .75rem; align-items: flex-start; }
+    .player-actions { gap: .5rem; }
+    .player-foot { padding: .75rem; }
+    .section { margin: 1.75rem 0 .875rem; align-items: center; }
+    .section h2 { font-size: 1.0625rem; }
+    .section span { font-size: .6875rem; text-align: right; }
+    .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem .75rem; }
+    .card-poster { border-radius: .625rem; }
+    .card-title { font-size: .8125rem; margin-top: .5rem; }
+    .card-year { font-size: .6875rem; }
+    .card-save { top: .5rem; left: .5rem; width: 2.625rem; height: 2.625rem; }
+    #btnMore { min-height: 2.875rem; width: min(100%, 22rem); }
+    footer { margin-top: 2rem; padding-top: 1rem; font-size: .6875rem; }
+    .mobile-nav { position: fixed; z-index: 50; inset: auto 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom)); background: rgba(15, 16, 20, .96); border-top: 1px solid var(--line); backdrop-filter: blur(18px); }
+    .mobile-nav button { display: grid; place-items: center; align-content: center; gap: .25rem; min-height: 3.125rem; border: 0; border-radius: .625rem; background: transparent; color: var(--muted); font-size: .6875rem; font-weight: 650; cursor: pointer; }
+    .mobile-nav button[aria-current="page"] { color: var(--accent); background: rgba(193, 139, 90, .1); }
+    .mobile-nav .ui-icon { width: 1.125rem; height: 1.125rem; }
+    .mobile-nav .watchlist-count { position: absolute; transform: translate(1.15rem, -.4rem); }
+  }
+  /* Featured title: full-bleed mobile artwork with editorial overlay. */
+  @media (max-width: 520px) {
+    .hero { border-radius: var(--radius); }
+    .hero-inner { display: block; padding: 0; }
+    .hero-poster { position: relative; width: 100%; aspect-ratio: 2 / 3; border: 0; border-radius: var(--radius) var(--radius) 0 0; box-shadow: none; }
+    .hero-poster::after { content: ""; position: absolute; inset: 30% 0 0; background: linear-gradient(180deg, rgba(11,12,15,0) 0%, rgba(11,12,15,.32) 34%, rgba(11,12,15,.96) 100%); pointer-events: none; }
+    .hero-poster img { object-position: center 22%; }
+    .hero-rating { top: 1rem; right: 1rem; font-size: .9375rem; }
+    .hero-content { position: relative; z-index: 2; max-width: none; margin-top: -7.25rem; padding: 0 1rem 1.25rem; }
+    .hero-content .eyebrow { margin-bottom: .5rem; }
+    .hero h1 { max-width: 22ch; font-size: clamp(1.75rem, 8vw, 2.5rem); line-height: 1.04; text-shadow: 0 2px 18px rgba(0,0,0,.55); }
+    .facts { margin-bottom: .875rem; font-size: .75rem; color: #d7cfc4; }
+    .overview { margin: .25rem 0 1rem; max-width: none; font-size: .875rem; line-height: 1.6; -webkit-line-clamp: 5; }
+    .tags { margin-bottom: 1rem; }
+    .hero-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: .625rem; }
+    .hero-actions .btn { width: 100%; min-height: 2.875rem; }
+    .episode-picker { margin-top: .75rem; }
+  }
+  @media (max-width: 380px) {
+    .hero-inner { grid-template-columns: 5.75rem minmax(0, 1fr); gap: .75rem; padding: 1rem .75rem; }
+    .hero h1 { font-size: 1.1875rem; }
+    .overview { -webkit-line-clamp: 3; }
+    .facts { font-size: .625rem; }
+    .search-box #btnSearch { padding-inline: .625rem; }
+    .grid { gap: .875rem .625rem; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
 </style>
 </head>
 <body>
 
 <header>
-  <div class="brand">
-    <span class="dot"></span>
-    <span>SYCO23<small data-i18n="brandSub">MOVIE &amp; SERIES STREAM</small></span>
-  </div>
+  <a class="brand" href="/" aria-label="CINEWIRE home">
+    <img class="brand-mark" src="/assets/cinewire-mark.svg" alt="" width="34" height="34">
+    <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
+  </a>
   <div class="header-actions">
     <div class="switch source-switch" id="sourceSwitch" role="tablist" data-i18n-aria="sourceAria">
       <button id="srcLookmovie" class="switch-btn active" type="button" role="tab" aria-selected="true" data-source="lookmovie">LookMovie</button>
@@ -587,15 +712,16 @@
       <button id="srcStreamxtv" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="streamxtv" title="StreamXTV — English source with movies and series" data-i18n-title="streamxtvTitle">StreamXTV</button>
     </div>
     <div class="switch" role="tablist" data-i18n-aria="modeAria">
-      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true" data-i18n="movies">Movies</button>
-      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false" data-i18n="series">Series</button>
+      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span data-i18n="movies">Movies</span></button>
+      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span data-i18n="series">Series</span></button>
     </div>
     <div class="switch lang-switch" id="langSwitch" role="group" data-i18n-aria="langAria">
       <button id="langEn" class="switch-btn active" type="button" aria-pressed="true">EN</button>
       <button id="langDe" class="switch-btn" type="button" aria-pressed="false">GER</button>
     </div>
     <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
-    <button id="btnTop" class="btn btn-ghost" title="Back to the top" data-i18n-title="topTitle">↑</button>
+    <button id="btnWatchlist" class="btn btn-ghost watchlist-nav" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span>Watchlist</span><span id="watchlistCount" class="watchlist-count">0</span></button>
+    <button id="btnTop" class="btn btn-ghost" type="button" title="Back to the top" aria-label="Back to the top" data-i18n-title="topTitle" data-i18n-aria="topTitle">↑</button>
   </div>
 </header>
 
@@ -603,7 +729,7 @@
   <section class="browse wrap" data-i18n-aria="findAria" aria-label="Find movies and series">
     <form class="search-box" id="searchForm" role="search">
       <input id="searchInput" type="search" placeholder="Search movies by title…" aria-label="Search movies by title" autocomplete="off" spellcheck="false">
-      <button id="btnSearch" class="btn btn-primary" type="submit" data-i18n="search">Search</button>
+      <button id="btnSearch" class="btn btn-primary" type="submit"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-search"></use></svg><span data-i18n="search">Search</span></button>
       <button id="btnClear" class="btn btn-ghost hidden" type="button" data-i18n="clear">Clear</button>
     </form>
     <div class="genre-row" id="genreRow" role="group" data-i18n-aria="genresAria">
@@ -616,9 +742,10 @@
     <div class="hero-inner wrap">
       <div class="hero-poster" id="heroPoster">
         <div class="skel" style="width:100%;height:100%;border-radius:0;"></div>
+        <span class="hero-rating hidden" id="heroRating" aria-label="Rating"></span>
       </div>
       <div class="hero-content">
-        <div class="eyebrow" data-i18n="featured">Featured pick</div>
+        <div class="eyebrow"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-discover"></use></svg><span data-i18n="featured">Featured pick</span></div>
         <h1 id="heroTitle">Loading movies…</h1>
         <div class="facts" id="heroFacts"></div>
         <p class="overview" id="heroOverview">The page is fetching popular movies from TMDB.</p>
@@ -633,10 +760,10 @@
           <span class="episode-name" id="episodeName"></span>
         </div>
         <div class="hero-actions">
-          <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
+          <button id="btnPlay" class="btn btn-primary" disabled><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg>Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
-        <p class="hint" data-i18n="hint">Playback uses the backend resolver. For series, pick a season and an episode first. Pick a source in the top bar: LookMovie, Skonflix, s.to, WatchLuna, Koddo or StreamXTV. WatchLuna and Koddo share their catalog; the EN / GER switch sets their language. StreamXTV is an English source with movies and series. s.to has series only and switches the page to Series. In German mode, s.to prefers the German audio track; in English mode, it prefers English.</p>
+        <p class="hint" data-i18n="hint">Stream availability depends on resolver access.</p>
       </div>
     </div>
   </section>
@@ -662,8 +789,15 @@
       <div class="player-foot" id="playerFoot"></div>
     </section>
 
+    <div id="discovery" aria-label="TMDB discovery rankings">
+      <section class="discovery-section" id="discovery-trending"><div class="discovery-heading"><h2>Trending this week</h2><p>Most talked about</p></div><div class="discovery-rail" id="rail-trending"><p class="discovery-status">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-popular"><div class="discovery-heading"><h2>Most popular</h2><p>TMDB popularity</p></div><div class="discovery-rail" id="rail-popular"><p class="discovery-status">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-top-rated"><div class="discovery-heading"><h2>Top rated</h2><p>Highest audience scores</p></div><div class="discovery-rail" id="rail-top-rated"><p class="discovery-status">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-current"><div class="discovery-heading"><h2 id="current-heading">Now playing</h2><p id="current-caption">Currently in cinemas</p></div><div class="discovery-rail" id="rail-current"><p class="discovery-status">Loading…</p></div></section>
+    </div>
+
     <div class="section">
-      <h2 id="gridTitle">Popular movies</h2>
+      <h2 id="gridTitle"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Popular movies</h2>
       <span id="gridCount"></span>
     </div>
     <div class="grid" id="grid"></div>
@@ -673,7 +807,10 @@
     </div>
 
     <footer>
-      <strong data-i18n="aboutTitle">About playback.</strong> <span data-i18n="footer">The backend resolves streams for movies and series episodes from LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV, and sends the video through its stream proxy. Pick the source in the top bar. Posters, movie details and series details come from TMDB.</span>
+      <details class="playback-help">
+        <summary data-i18n="playbackHelpTitle">Playback help</summary>
+        <p data-i18n="playbackHelp">The resolver finds and plays available streams. Some hosts block our server. If playback fails, run the local resolver at home. See the README for setup. Movie and series information comes from The Movie Database.</p>
+      </details>
     </footer>
   </div>
 </main>
@@ -689,6 +826,13 @@
     <div class="token-error" id="tokenError" role="alert"></div>
   </form>
 </div>
+
+
+<nav class="mobile-nav" aria-label="Primary navigation">
+  <button id="mobileNavMovies" type="button" aria-current="page"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span>Movies</span></button>
+  <button id="mobileNavSeries" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span>Series</span></button>
+  <button id="mobileNavWatchlist" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span>Watchlist</span><span id="mobileWatchlistCount" class="watchlist-count">0</span></button>
+</nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -707,7 +851,7 @@ const SOURCE_LABELS = { lookmovie: 'LookMovie', skonflix: 'Skonflix', sto: 's.to
 // TMDB content language (every TMDB request goes through api()) and the audio
 // language s.to picks when both exist.
 const STRINGS = {
-  pageTitle: ['SYCO23 — Movie & Series Stream', 'SYCO23 — Film- & Serienstream'],
+  pageTitle: ['CINEWIRE — Movies & Series', 'CINEWIRE — Filme & Serien'],
   brandSub: ['MOVIE & SERIES STREAM', 'FILM & SERIEN STREAM'],
   movies: ['Movies', 'Filme'],
   series: ['Series', 'Serien'],
@@ -737,12 +881,9 @@ const STRINGS = {
   season: ['Season', 'Staffel'],
   episode: ['Episode', 'Folge'],
   seasonN: ['Season {n}', 'Staffel {n}'],
-  play: ['▶ Play stream', '▶ Stream abspielen'],
+  play: ['Play stream', 'Stream abspielen'],
   resolving: ['Resolving…', 'Wird aufgelöst…'],
-  hint: [
-    'Playback uses the backend resolver. For series, pick a season and an episode first. Pick a source in the top bar: LookMovie, Skonflix, s.to, WatchLuna, Koddo or StreamXTV. WatchLuna and Koddo share their catalog; the EN / GER switch sets their language. StreamXTV is an English source with movies and series. s.to has series only and switches the page to Series. In German mode, s.to prefers the German audio track; in English mode, it prefers English.',
-    'Die Wiedergabe nutzt den Backend-Resolver. Wähle bei Serien zuerst Staffel und Folge. Wähle oben eine Quelle: LookMovie, Skonflix, s.to, WatchLuna, Koddo oder StreamXTV. WatchLuna und Koddo teilen ihren Katalog; der EN/GER-Schalter legt ihre Sprache fest. StreamXTV ist eine englische Quelle für Filme und Serien. s.to hat nur Serien und wechselt die Seite zu Serien. Im deutschen Modus bevorzugt s.to die deutsche Tonspur, im englischen Modus die englische.',
-  ],
+  hint: ['Stream availability depends on resolver access.', 'Stream-Verfügbarkeit hängt vom Resolver-Zugriff ab.'],
   subtitles: ['Subtitles', 'Untertitel'],
   subtitleTitle: ['Choose subtitles', 'Untertitel wählen'],
   autoplayNext: ['Autoplay next', 'Nächste Folge automatisch'],
@@ -781,10 +922,10 @@ const STRINGS = {
   couldNotLoadResults: ['Could not load results', 'Ergebnisse konnten nicht geladen werden'],
   forTitle: [' for "{q}"', ' für „{q}“'],
   inGenre: [' in {genre}', ' in {genre}'],
-  aboutTitle: ['About playback.', 'Zur Wiedergabe.'],
-  footer: [
-    'The backend resolves streams for movies and series episodes from LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV, and sends the video through its stream proxy. Pick the source in the top bar. Posters, movie details and series details come from TMDB.',
-    'Das Backend löst Streams für Filme und Serienfolgen von LookMovie, Skonflix, s.to, WatchLuna, Koddo und StreamXTV auf und leitet das Video über seinen Stream-Proxy. Wähle die Quelle oben in der Leiste. Poster, Filmdetails und Seriendetails kommen von TMDB.',
+  playbackHelpTitle: ['Playback help', 'Wiedergabe-Hilfe'],
+  playbackHelp: [
+    'The resolver finds and plays available streams. Some hosts block our server. If playback fails, run the local resolver at home. See the README for setup. Movie and series information comes from The Movie Database.',
+    'Der Resolver findet verfügbare Streams und spielt sie ab. Manche Hoster blockieren unseren Server. Wenn die Wiedergabe fehlschlägt, starte den lokalen Resolver zu Hause. Die Einrichtung steht in der README. Film- und Serieninformationen kommen von The Movie Database.',
   ],
   tokenTitle: ['Access token', 'Zugangs-Token'],
   tokenText: ['Enter the shared access token to play streams and subtitles. This browser remembers it.', 'Gib das gemeinsame Zugangs-Token ein, um Streams und Untertitel abzuspielen. Dieser Browser merkt es sich.'],
@@ -808,28 +949,58 @@ const STRINGS = {
   viaResolver: ['via your resolver', 'über deinen Resolver'],
 };
 
+const storageKey = (name) => 'cinewire:' + name;
+function readPreference(name) {
+  try {
+    const key = storageKey(name);
+    const current = localStorage.getItem(key);
+    if (current !== null) return current;
+    const legacyKey = 'syco23:' + name;
+    const legacy = localStorage.getItem(legacyKey);
+    if (legacy !== null) {
+      localStorage.setItem(key, legacy);
+      localStorage.removeItem(legacyKey);
+    }
+    return legacy;
+  } catch (e) {
+    return null;
+  }
+}
+
 const state = {
   mode: 'movie', movies: [], page: 1, total: 0, totalPages: 1, current: null, hls: null,
   loading: false, started: false, resolving: false,
   view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
-  authRequired: false, token: '', source: 'lookmovie', playedSource: 'lookmovie', lang: 'en',
+  authRequired: false, token: '', source: 'lookmovie', playedSource: 'lookmovie', lang: 'en', watchlist: [],
 };
-try { state.autoplayNext = localStorage.getItem('syco23:autoplay-next') === '1'; } catch (e) {}
-try { state.token = localStorage.getItem('syco23:access-token') || ''; } catch (e) {}
-try { state.source = localStorage.getItem('syco23:source') || 'lookmovie'; } catch (e) {}
-try { state.lang = localStorage.getItem('syco23:lang') === 'de' ? 'de' : 'en'; } catch (e) {}
+state.autoplayNext = readPreference('autoplay-next') === '1';
+state.token = readPreference('access-token') || '';
+state.source = readPreference('source') || 'lookmovie';
+state.lang = readPreference('lang') === 'de' ? 'de' : 'en';
+try { state.watchlist = JSON.parse(readPreference('watchlist') || '[]'); if (!Array.isArray(state.watchlist)) state.watchlist = []; } catch (e) { state.watchlist = []; }
 if (!SOURCE_LABELS[state.source]) state.source = 'lookmovie';
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
+
+function setPlayButtonLabel() {
+  btnPlay.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg>';
+  btnPlay.append(document.createTextNode(t('play')));
+}
+
+function setGridTitle(label) {
+  el('gridTitle').innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>';
+  el('gridTitle').append(document.createTextNode(label));
+}
 const gridEl = el('grid');
 const hero = el('hero');
 const toastEl = el('toast');
 const btnPick = el('btnPick');
 const btnPlay = el('btnPlay');
 const btnMore = el('btnMore');
+const btnWatchlist = el('btnWatchlist');
 const tabMovie = el('tabMovie');
 const tabTv = el('tabTv');
 const btnNextEp = el('btnNextEp');
@@ -878,7 +1049,7 @@ function showTokenGate(message = '') {
 
 function forgetToken(message = '') {
   state.token = '';
-  try { localStorage.removeItem('syco23:access-token'); } catch (e) {}
+  try { localStorage.removeItem(storageKey('access-token')); } catch (e) {}
   showTokenGate(message);
 }
 
@@ -943,9 +1114,11 @@ function skeletons(n) {
   }
 }
 
-function addCards(movies) {
+function addCards(movies, target = gridEl) {
   const frag = document.createDocumentFragment();
   for (const m of movies) {
+    const wrap = document.createElement('div');
+    wrap.className = 'card-wrap';
     const card = document.createElement('button');
     card.className = 'card';
     card.type = 'button';
@@ -983,9 +1156,93 @@ function addCards(movies) {
 
     card.append(box, title, sub);
     card.addEventListener('click', () => selectItem(m, true));
-    frag.appendChild(card);
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'card-save';
+    save.setAttribute('aria-label', (isSaved(m) ? 'Remove ' : 'Add ') + titleOf(m) + (isSaved(m) ? ' from watchlist' : ' to watchlist'));
+    save.setAttribute('aria-pressed', String(isSaved(m)));
+    save.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg>';
+    save.addEventListener('click', (event) => { event.stopPropagation(); toggleWatchlist(m); });
+    wrap.append(card, save);
+    frag.appendChild(wrap);
   }
-  gridEl.appendChild(frag);
+  target.appendChild(frag);
+}
+
+
+function watchlistKey(item) { return String(item.media_type || item.type || state.mode) + ':' + String(item.id); }
+function isSaved(item) { return state.watchlist.some(x => watchlistKey(x) === watchlistKey(item)); }
+function persistWatchlist() {
+  try { localStorage.setItem(storageKey('watchlist'), JSON.stringify(state.watchlist)); }
+  catch (e) { toast('Could not save watchlist in this browser.', 'err'); }
+  updateWatchlistControl();
+}
+function updateWatchlistControl() {
+  el('watchlistCount').textContent = String(state.watchlist.length);
+  el('mobileWatchlistCount').textContent = String(state.watchlist.length);
+  btnWatchlist.setAttribute('aria-pressed', String(state.view === 'watchlist'));
+  updateMobileNavigation();
+}
+function updateMobileNavigation() {
+  const watchlist = state.view === 'watchlist';
+  el('mobileNavMovies').setAttribute('aria-current', !watchlist && state.mode === 'movie' ? 'page' : 'false');
+  el('mobileNavSeries').setAttribute('aria-current', !watchlist && state.mode === 'tv' ? 'page' : 'false');
+  el('mobileNavWatchlist').setAttribute('aria-current', watchlist ? 'page' : 'false');
+}
+function toggleWatchlist(item) {
+  const key = watchlistKey(item);
+  if (isSaved(item)) {
+    state.watchlist = state.watchlist.filter(x => watchlistKey(x) !== key);
+    toast('Removed from watchlist.', 'ok');
+  } else {
+    const saved = { id: item.id, media_type: item.media_type || state.mode, title: titleOf(item),
+      poster_path: item.poster_path || null, backdrop_path: item.backdrop_path || null,
+      overview: item.overview || '', vote_average: item.vote_average || 0,
+      release_date: item.release_date || '', first_air_date: item.first_air_date || '',
+      genre_ids: Array.isArray(item.genre_ids) ? item.genre_ids : [] };
+    state.watchlist.unshift(saved);
+    toast('Added to watchlist.', 'ok');
+  }
+  persistWatchlist();
+  if (state.view === 'watchlist') renderWatchlist();
+  else if (state.movies.length) {
+    const top = state.movies.slice(0, 24);
+    const y = window.scrollY;
+    gridEl.innerHTML = '';
+    addCards(top);
+    window.scrollTo(0, y);
+  }
+}
+function renderWatchlist() {
+  state.view = 'watchlist';
+  const items = state.watchlist.filter(x => (x.media_type || 'movie') === state.mode);
+  setGridTitle(state.mode === 'tv' ? 'Your series watchlist' : 'Your movie watchlist');
+  el('gridCount').textContent = items.length + ' saved';
+  gridEl.innerHTML = '';
+  if (!items.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-msg';
+    empty.textContent = 'Your watchlist is empty. Save a movie or series with the bookmark button on a poster.';
+    gridEl.appendChild(empty);
+  } else addCards(items);
+  btnMore.classList.add('hidden');
+  updateWatchlistControl();
+}
+function openWatchlist() {
+  setDiscoveryVisibility(false);
+  if (state.view === 'watchlist') {
+    state.view = 'popular';
+    state.query = '';
+    state.genreId = null;
+    state.genreName = '';
+    updateBrowseControls();
+    renderGenreChips();
+    loadPage(1);
+  } else {
+    loadToken++;
+    state.loading = false;
+    renderWatchlist();
+  }
 }
 
 function pluralNoun(mode = state.mode) {
@@ -1043,9 +1300,48 @@ function resetHero(title, overview) {
   el('heroBg').style.backgroundImage = 'none';
   el('heroPoster').innerHTML = '';
   btnPlay.disabled = true;
-  btnPlay.textContent = t('play');
+  setPlayButtonLabel();
 }
 
+const discoveryConfig = {
+  movie: [
+    { key: 'trending', path: '/trending/movie/week?language=en-US' },
+    { key: 'popular', path: '/movie/popular?language=en-US' },
+    { key: 'top-rated', path: '/movie/top_rated?language=en-US' },
+    { key: 'current', path: '/movie/now_playing?language=en-US' },
+  ],
+  tv: [
+    { key: 'trending', path: '/trending/tv/week?language=en-US' },
+    { key: 'popular', path: '/tv/popular?language=en-US' },
+    { key: 'top-rated', path: '/tv/top_rated?language=en-US' },
+    { key: 'current', path: '/tv/on_the_air?language=en-US' },
+  ],
+};
+let discoveryRequest = 0;
+async function loadDiscovery(mode = state.mode) {
+  const request = ++discoveryRequest;
+  const isTv = mode === 'tv';
+  el('current-heading').textContent = isTv ? 'Currently on air' : 'Now playing';
+  el('current-caption').textContent = isTv ? 'Currently airing series' : 'Currently in cinemas';
+  for (const item of discoveryConfig[mode]) {
+    const rail = el('rail-' + item.key);
+    rail.innerHTML = '<p class="discovery-status">Loading…</p>';
+    try {
+      const data = await api(item.path);
+      if (request !== discoveryRequest || state.mode !== mode) return;
+      const results = (data.results || []).filter(m => m && m.id && (m.poster_path || m.backdrop_path)).slice(0, 12);
+      rail.innerHTML = '';
+      if (results.length) addCards(results, rail);
+      else rail.innerHTML = '<p class="discovery-status">No titles available right now.</p>';
+    } catch (error) {
+      if (request !== discoveryRequest) return;
+      rail.innerHTML = '<p class="discovery-status">This list could not be loaded.</p>';
+    }
+  }
+}
+function setDiscoveryVisibility(visible) {
+  el('discovery').hidden = !visible;
+}
 async function loadPage(page) {
   const first = page === 1;
   if (!first && state.loading) return;
@@ -1057,13 +1353,14 @@ async function loadPage(page) {
   const genreId = state.genreId;
   const noun = pluralNoun(mode);
   state.loading = true;
+  setDiscoveryVisibility(view === 'popular');
   if (first) {
     state.movies = [];
     state.total = 0;
     state.totalPages = 1;
     gridEl.innerHTML = '';
     skeletons(12);
-    el('gridTitle').textContent = viewLabel(view, query, genreName);
+    setGridTitle(viewLabel(view, query, genreName));
     el('gridCount').textContent = view === 'search' ? t('searching') : t('loading');
   } else {
     btnMore.disabled = true;
@@ -1166,13 +1463,17 @@ function setHero(m) {
     : m.poster_path ? 'url("' + posterUrl(m.poster_path) + '")' : 'none';
 
   const poster = el('heroPoster');
-  poster.innerHTML = '';
+  poster.innerHTML = '<span class="hero-rating hidden" id="heroRating" aria-label="Rating"></span>';
   if (m.poster_path) {
     const img = document.createElement('img');
     img.src = posterUrl(m.poster_path);
     img.alt = t('posterOf', { title: titleOf(m) });
-    poster.appendChild(img);
+    poster.insertBefore(img, poster.firstChild);
   }
+  const ratingBadge = el('heroRating');
+  const score = rating(m);
+  ratingBadge.textContent = score ? '★ ' + score : '';
+  ratingBadge.classList.toggle('hidden', !score);
 
   renderHeroFacts(m);
 
@@ -1326,7 +1627,7 @@ async function selectItem(listItem, scroll) {
   if (scroll) {
     hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  btnPlay.textContent = t('play');
+  setPlayButtonLabel();
   try {
     const path = (mode === 'tv' ? '/tv/' : '/movie/') + listItem.id + '?append_to_response=keywords';
     const detail = await api(path);
@@ -1373,7 +1674,7 @@ async function pickRandom() {
 
 function setPlayIdle() {
   btnPlay.disabled = false;
-  btnPlay.textContent = t('play');
+  setPlayButtonLabel();
 }
 
 function hidePlayer() {
@@ -1638,7 +1939,8 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
 }
 
 function setMode(mode) {
-  if (state.mode === mode) return;
+  if (state.mode === mode && state.view !== 'watchlist') return;
+  if (state.view === 'watchlist') state.view = 'popular';
   state.mode = mode;
   if (mode === 'movie' && state.source === 'sto') setSource('lookmovie');
   state.movies = [];
@@ -1673,9 +1975,10 @@ function setMode(mode) {
   tabTv.classList.toggle('active', tv);
   tabMovie.setAttribute('aria-selected', String(!tv));
   tabTv.setAttribute('aria-selected', String(tv));
+  updateMobileNavigation();
   btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
   el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
-  el('gridTitle').textContent = tv ? t('popularSeries') : t('popularMovies');
+  setGridTitle(tv ? t('popularSeries') : t('popularMovies'));
   el('heroTitle').textContent = tv ? t('loadingSeries') : t('loadingMovies');
   el('heroOverview').textContent = tv ? t('browseLoadingSeries') : t('browseLoadingMovies');
   el('heroFacts').innerHTML = '';
@@ -1683,12 +1986,13 @@ function setMode(mode) {
   el('heroBg').style.backgroundImage = 'none';
   el('heroPoster').innerHTML = '<div class="skel" style="width:100%;height:100%;border-radius:0;"></div>';
   btnPlay.disabled = true;
-  btnPlay.textContent = t('play');
+  setPlayButtonLabel();
   searchInput.value = '';
   updateBrowseControls();
   renderGenreChips();
   if (state.started) {
     loadGenres(mode);
+    loadDiscovery(mode);
     loadPage(1);
   }
 }
@@ -1729,6 +2033,7 @@ async function loadGenres(mode) {
 }
 
 function applyView() {
+  setDiscoveryVisibility(state.view === 'popular');
   state.movies = [];
   state.page = 1;
   state.total = 0;
@@ -1783,7 +2088,7 @@ function clearBrowse() {
 function setSource(src) {
   if (!SOURCE_LABELS[src]) return;
   state.source = src;
-  try { localStorage.setItem('syco23:source', src); } catch (e) {}
+  try { localStorage.setItem(storageKey('source'), src); } catch (e) {}
   sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
     const on = btn.dataset.source === src;
     btn.classList.toggle('active', on);
@@ -1819,13 +2124,16 @@ function applyLanguage() {
   if (state.resolving) {
     btnPlay.innerHTML = '<span class="spinner"></span> ' + t('resolving');
   } else {
-    btnPlay.textContent = t('play');
+    setPlayButtonLabel();
   }
   if (state.current && state.current.id) {
     renderHeroFacts(state.current);
     if (!state.current.overview) el('heroOverview').textContent = t('noOverview');
   } else if (!state.loading) {
-    el('gridTitle').textContent = viewLabel();
+    const label = state.view === 'watchlist'
+      ? (state.mode === 'tv' ? 'Your series watchlist' : 'Your movie watchlist')
+      : viewLabel();
+    setGridTitle(label);
     updateMoreButton();
   }
 }
@@ -1834,11 +2142,12 @@ function setLang(lang) {
   if (lang !== 'de' && lang !== 'en') return;
   if (state.lang === lang) return;
   state.lang = lang;
-  try { localStorage.setItem('syco23:lang', lang); } catch (e) {}
+  try { localStorage.setItem(storageKey('lang'), lang); } catch (e) {}
   applyLanguage();
   if (!state.started) return;
   state.genres = { movie: null, tv: null };
   loadGenres(state.mode);
+  loadDiscovery(state.mode);
   applyView();
 }
 
@@ -1862,7 +2171,7 @@ subtitleSelect.addEventListener('change', () => {
 });
 chkAutoplay.addEventListener('change', () => {
   state.autoplayNext = chkAutoplay.checked;
-  try { localStorage.setItem('syco23:autoplay-next', state.autoplayNext ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem(storageKey('autoplay-next'), state.autoplayNext ? '1' : '0'); } catch (e) {}
 });
 el('videoPlayer').addEventListener('ended', () => {
   if (!state.autoplayNext) return;
@@ -1877,7 +2186,7 @@ el('tokenForm').addEventListener('submit', (e) => {
     return;
   }
   state.token = value;
-  try { localStorage.setItem('syco23:access-token', value); } catch (e) {}
+  try { localStorage.setItem(storageKey('access-token'), value); } catch (e) {}
   tokenGate.classList.add('hidden');
   tokenError.textContent = '';
 });
@@ -1890,6 +2199,11 @@ btnPick.addEventListener('click', pickRandom);
 el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', playStream);
 btnMore.addEventListener('click', () => loadPage(state.page + 1));
+btnWatchlist.addEventListener('click', openWatchlist);
+el('mobileNavMovies').addEventListener('click', () => setMode('movie'));
+el('mobileNavSeries').addEventListener('click', () => setMode('tv'));
+el('mobileNavWatchlist').addEventListener('click', openWatchlist);
+updateWatchlistControl();
 el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
 setSource(state.source);
@@ -1905,6 +2219,7 @@ if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
     updateBrowseControls();
     renderGenreChips();
     loadGenres(state.mode);
+    loadDiscovery(state.mode);
     loadPage(1);
   });
 }
