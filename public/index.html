@@ -213,6 +213,7 @@
     padding: clamp(28px, 5vw, 64px) clamp(20px, 4vw, 48px);
   }
   .hero-poster {
+    position: relative;
     width: 100%;
     aspect-ratio: 2 / 3;
     border-radius: 12px;
@@ -389,6 +390,7 @@
   .discovery-rail .card-wrap { scroll-snap-align:start; }
   .discovery-rail .card-poster { aspect-ratio:2/3; }
   .discovery-status { color:var(--muted); font-size:.8125rem; padding:.75rem 0; }
+  .discovery-retry { min-height:2.25rem; padding:.45rem .75rem; font-size:.75rem; }
   .discovery-section[hidden] { display:none; }
   @media(max-width:520px) { .discovery-section { margin-top:1.5rem; } .discovery-heading { margin-bottom:.625rem; } .discovery-heading h2 { font-size:1rem; } .discovery-rail { grid-auto-columns:minmax(7.5rem, 42vw); margin-right:-1rem; padding-right:1rem; } }
   .empty-msg {
@@ -682,7 +684,7 @@
     .episode-picker { margin-top: .75rem; }
   }
   @media (max-width: 380px) {
-    .hero-inner { grid-template-columns: 5.75rem minmax(0, 1fr); gap: .75rem; padding: 1rem .75rem; }
+    .hero-inner { display: block; grid-template-columns: none; gap: 0; padding: 0; }
     .hero h1 { font-size: 1.1875rem; }
     .overview { -webkit-line-clamp: 3; }
     .facts { font-size: .625rem; }
@@ -789,18 +791,30 @@
       <div class="player-foot" id="playerFoot"></div>
     </section>
 
-    <div id="discovery" aria-label="TMDB discovery rankings" data-i18n-aria="discoveryAria">
-      <section class="discovery-section" id="discovery-trending"><div class="discovery-heading"><h2 data-i18n="discoveryTrendingTitle">Trending this week</h2><p data-i18n="discoveryTrendingCaption">Most talked about</p></div><div class="discovery-rail" id="rail-trending"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
-      <section class="discovery-section" id="discovery-popular"><div class="discovery-heading"><h2 data-i18n="discoveryPopularTitle">Most popular</h2><p data-i18n="discoveryPopularCaption">TMDB popularity</p></div><div class="discovery-rail" id="rail-popular"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
-      <section class="discovery-section" id="discovery-top-rated"><div class="discovery-heading"><h2 data-i18n="discoveryTopRatedTitle">Top rated</h2><p data-i18n="discoveryTopRatedCaption">Highest audience scores</p></div><div class="discovery-rail" id="rail-top-rated"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
-      <section class="discovery-section" id="discovery-current"><div class="discovery-heading"><h2 id="current-heading">Now playing</h2><p id="current-caption">Currently in cinemas</p></div><div class="discovery-rail" id="rail-current"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
+    <div id="discovery" role="region" aria-label="TMDB discovery rankings" data-i18n-aria="discoveryAria">
+      <section class="discovery-section" id="discovery-trending" aria-labelledby="heading-trending">
+        <div class="discovery-heading"><h2 id="heading-trending" data-i18n="discoveryTrendingTitle">Trending this week</h2><p data-i18n="discoveryTrendingCaption">Most talked about</p></div>
+        <div class="discovery-rail" id="rail-trending" role="group" tabindex="0" aria-labelledby="heading-trending" aria-busy="true"><p class="discovery-status" role="status" aria-live="polite" aria-atomic="true" data-i18n="loading">Loading…</p></div>
+      </section>
+      <section class="discovery-section" id="discovery-popular" aria-labelledby="heading-popular">
+        <div class="discovery-heading"><h2 id="heading-popular" data-i18n="discoveryPopularTitle">Most popular</h2><p data-i18n="discoveryPopularCaption">TMDB popularity</p></div>
+        <div class="discovery-rail" id="rail-popular" role="group" tabindex="0" aria-labelledby="heading-popular" aria-busy="true"><p class="discovery-status" role="status" aria-live="polite" aria-atomic="true" data-i18n="loading">Loading…</p></div>
+      </section>
+      <section class="discovery-section" id="discovery-top-rated" aria-labelledby="heading-top-rated">
+        <div class="discovery-heading"><h2 id="heading-top-rated" data-i18n="discoveryTopRatedTitle">Top rated</h2><p data-i18n="discoveryTopRatedCaption">Highest audience scores</p></div>
+        <div class="discovery-rail" id="rail-top-rated" role="group" tabindex="0" aria-labelledby="heading-top-rated" aria-busy="true"><p class="discovery-status" role="status" aria-live="polite" aria-atomic="true" data-i18n="loading">Loading…</p></div>
+      </section>
+      <section class="discovery-section" id="discovery-current" aria-labelledby="current-heading">
+        <div class="discovery-heading"><h2 id="current-heading">Now playing</h2><p id="current-caption">Currently in cinemas</p></div>
+        <div class="discovery-rail" id="rail-current" role="group" tabindex="0" aria-labelledby="current-heading" aria-busy="true"><p class="discovery-status" role="status" aria-live="polite" aria-atomic="true" data-i18n="loading">Loading…</p></div>
+      </section>
     </div>
 
-    <div class="section">
-      <h2 id="gridTitle"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Popular movies</h2>
+    <div class="section" role="region" aria-labelledby="gridTitle">
+      <h2 id="gridTitle"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Explore movies</h2>
       <span id="gridCount"></span>
     </div>
-    <div class="grid" id="grid"></div>
+    <div class="grid" id="grid" role="list"></div>
 
     <div style="display:flex;justify-content:center;margin-top:28px;">
       <button id="btnMore" class="btn">Load more movies</button>
@@ -894,6 +908,8 @@ const STRINGS = {
   noOverview: ['No overview available.', 'Keine Beschreibung verfügbar.'],
   popularMovies: ['Popular movies', 'Beliebte Filme'],
   popularSeries: ['Popular series', 'Beliebte Serien'],
+  exploreMovies: ['Explore movies', 'Filme entdecken'],
+  exploreSeries: ['Explore series', 'Serien entdecken'],
   gridShown: ['{shown} shown · {loaded} loaded', '{shown} angezeigt · {loaded} geladen'],
   searching: ['Searching…', 'Suche läuft…'],
   resultsFor: ['Results for "{q}"', 'Ergebnisse für „{q}“'],
@@ -971,6 +987,7 @@ const STRINGS = {
   discoveryOnAirCaption: ['Currently airing series', 'Aktuell laufende Serien'],
   discoveryEmpty: ['No titles available right now.', 'Derzeit sind keine Titel verfügbar.'],
   discoveryLoadFailed: ['This list could not be loaded.', 'Diese Liste konnte nicht geladen werden.'],
+  discoveryRetry: ['Try again', 'Erneut versuchen'],
 };
 
 const storageKey = (name) => 'cinewire:' + name;
@@ -1146,6 +1163,7 @@ function addCards(movies, target = gridEl) {
     const saved = state.watchlist.some((item) => watchlistKey(item) === saveKey);
     const wrap = document.createElement('div');
     wrap.className = 'card-wrap';
+    if (target === gridEl) wrap.setAttribute('role', 'listitem');
     const card = document.createElement('button');
     card.className = 'card';
     card.type = 'button';
@@ -1293,7 +1311,7 @@ function pluralNoun(mode = state.mode) {
 function viewLabel(view = state.view, query = state.query, genreName = state.genreName) {
   if (view === 'search') return t('resultsFor', { q: query });
   if (view === 'genre') return t('genreView', { genre: genreName, noun: pluralNoun() });
-  return state.mode === 'tv' ? t('popularSeries') : t('popularMovies');
+  return state.mode === 'tv' ? t('exploreSeries') : t('exploreMovies');
 }
 
 function moreLabel(more, view = state.view) {
@@ -1346,16 +1364,16 @@ function resetHero(title, overview) {
 
 const discoveryConfig = {
   movie: [
-    { key: 'trending', path: '/trending/movie/week?language=en-US' },
-    { key: 'popular', path: '/movie/popular?language=en-US' },
-    { key: 'top-rated', path: '/movie/top_rated?language=en-US' },
-    { key: 'current', path: '/movie/now_playing?language=en-US' },
+    { key: 'trending', path: '/trending/movie/week' },
+    { key: 'popular', path: '/movie/popular' },
+    { key: 'top-rated', path: '/movie/top_rated' },
+    { key: 'current', path: '/movie/now_playing' },
   ],
   tv: [
-    { key: 'trending', path: '/trending/tv/week?language=en-US' },
-    { key: 'popular', path: '/tv/popular?language=en-US' },
-    { key: 'top-rated', path: '/tv/top_rated?language=en-US' },
-    { key: 'current', path: '/tv/on_the_air?language=en-US' },
+    { key: 'trending', path: '/trending/tv/week' },
+    { key: 'popular', path: '/tv/popular' },
+    { key: 'top-rated', path: '/tv/top_rated' },
+    { key: 'current', path: '/tv/on_the_air' },
   ],
 };
 function updateDiscoveryHeadings(mode = state.mode) {
@@ -1363,32 +1381,56 @@ function updateDiscoveryHeadings(mode = state.mode) {
   el('current-heading').textContent = t(isTv ? 'discoveryCurrentlyOnAir' : 'discoveryNowPlaying');
   el('current-caption').textContent = t(isTv ? 'discoveryOnAirCaption' : 'discoveryNowPlayingCaption');
 }
-function setDiscoveryStatus(rail, text) {
-  rail.innerHTML = '';
+function setDiscoveryStatus(rail, message, onRetry) {
+  rail.replaceChildren();
   const status = document.createElement('p');
   status.className = 'discovery-status';
-  status.textContent = text;
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  status.setAttribute('aria-atomic', 'true');
+  status.textContent = message;
   rail.appendChild(status);
+  if (typeof onRetry === 'function') {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'btn btn-ghost discovery-retry';
+    retry.textContent = t('discoveryRetry');
+    retry.addEventListener('click', onRetry);
+    rail.appendChild(retry);
+  }
 }
 let discoveryRequest = 0;
+async function loadDiscoveryRail(mode, item, request) {
+  const rail = el('rail-' + item.key);
+  rail.setAttribute('aria-busy', 'true');
+  setDiscoveryStatus(rail, t('loading'));
+  try {
+    const data = await api(item.path);
+    if (request !== discoveryRequest || state.mode !== mode) return;
+    const results = (data.results || []).filter(m => m && m.id && (m.poster_path || m.backdrop_path)).slice(0, 12);
+    if (results.length) {
+      rail.replaceChildren();
+      addCards(results, rail);
+    } else {
+      setDiscoveryStatus(rail, t('discoveryEmpty'));
+    }
+  } catch (error) {
+    if (request !== discoveryRequest || state.mode !== mode) return;
+    setDiscoveryStatus(rail, t('discoveryLoadFailed'), () => {
+      if (request === discoveryRequest && state.mode === mode) {
+        void loadDiscoveryRail(mode, item, request);
+      }
+    });
+  } finally {
+    if (request === discoveryRequest && state.mode === mode) {
+      rail.setAttribute('aria-busy', 'false');
+    }
+  }
+}
 async function loadDiscovery(mode = state.mode) {
   const request = ++discoveryRequest;
   updateDiscoveryHeadings(mode);
-  for (const item of discoveryConfig[mode]) {
-    const rail = el('rail-' + item.key);
-    setDiscoveryStatus(rail, t('loading'));
-    try {
-      const data = await api(item.path);
-      if (request !== discoveryRequest || state.mode !== mode) return;
-      const results = (data.results || []).filter(m => m && m.id && (m.poster_path || m.backdrop_path)).slice(0, 12);
-      rail.innerHTML = '';
-      if (results.length) addCards(results, rail);
-      else setDiscoveryStatus(rail, t('discoveryEmpty'));
-    } catch (error) {
-      if (request !== discoveryRequest) return;
-      setDiscoveryStatus(rail, t('discoveryLoadFailed'));
-    }
-  }
+  await Promise.all(discoveryConfig[mode].map(item => loadDiscoveryRail(mode, item, request)));
 }
 function setDiscoveryVisibility(visible) {
   el('discovery').hidden = !visible;
