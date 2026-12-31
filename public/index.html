@@ -2034,7 +2034,7 @@ function prepareNextStreamCandidate() {
   const candidate = state.streamCandidates[nextIndex];
   const src = streamUrlFor(candidate.stream, state.streamContext.base);
   const video = document.createElement('video');
-  video.muted = true; video.defaultMuted = true; video.playsInline = true; video.preload = 'auto';
+  video.muted = true; video.defaultMuted = true; video.playsInline = true; video.preload = 'metadata';
   video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
   video.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
   state.preloadVideo = video; document.body.appendChild(video);
@@ -2119,7 +2119,10 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
 
   video.removeAttribute('src');
   video.load();
-  video.onerror = () => handleStreamFailure(session, video.error && video.error.message ? video.error.message : 'media error');
+  video.onerror = () => {
+    if (state.hls && state.streamSession === session) return;
+    handleStreamFailure(session, video.error && video.error.message ? video.error.message : 'media error');
+  };
   populateSubtitles(subtitles, base);
 
   const isMp4 = String(stream.type || '').toLowerCase() === 'mp4'
