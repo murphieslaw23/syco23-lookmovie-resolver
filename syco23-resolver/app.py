@@ -57,7 +57,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-BUILD_ID = os.getenv("BUILD_ID", "3.6.1")
+BUILD_ID = os.getenv("BUILD_ID", "3.6.2")
 # LookMovie sometimes answers HTTP 500/502 for a short time under load. Retry
 # those errors inside a total time budget that fits the request time limit.
 LOOKMOVIE_RETRY_ATTEMPTS = max(1, int(os.getenv("LOOKMOVIE_RETRY_ATTEMPTS", "6")))
@@ -154,6 +154,17 @@ def _lm_blocked_message() -> str:
         "LookMovie blocked this network (HTTP 403). Use a home or office network, "
         "or set LOOKMOVIE_PROXY to a proxy that LookMovie allows."
     )
+
+
+def _lm_server_trouble_message(status: int) -> str:
+    """Explain an HTTP 5xx with the service update from LookMovie's site."""
+    return (
+        "LookMovie is having a service outage (HTTP %d). "
+        "LookMovie's site says: \"Over the past 48 hours, data center outages, "
+        "DDoS attacks, and attempted security breaches have caused service instability. "
+        "We're working around the clock to restore full functionality.\" "
+        "Try again later."
+    ) % status
 
 
 def _lm_headers() -> Dict[str, str]:
@@ -451,10 +462,7 @@ async def _search(
     if resp.status_code == 403:
         raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
-        raise ResolverError(
-            "LookMovie is having server trouble (HTTP %d). Try again in a moment."
-            % resp.status_code
-        )
+        raise ResolverError(_lm_server_trouble_message(resp.status_code))
     if resp.status_code >= 400:
         raise ResolverError("LookMovie search returned HTTP %d." % resp.status_code)
 
@@ -492,10 +500,7 @@ async def _view(
     if resp.status_code == 403:
         raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
-        raise ResolverError(
-            "LookMovie is having server trouble (HTTP %d). Try again in a moment."
-            % resp.status_code
-        )
+        raise ResolverError(_lm_server_trouble_message(resp.status_code))
     if resp.status_code >= 400:
         raise ResolverError("LookMovie title page returned HTTP %d." % resp.status_code)
 
@@ -528,10 +533,7 @@ async def _episode_view(
     if resp.status_code == 403:
         raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
-        raise ResolverError(
-            "LookMovie is having server trouble (HTTP %d). Try again in a moment."
-            % resp.status_code
-        )
+        raise ResolverError(_lm_server_trouble_message(resp.status_code))
     if resp.status_code >= 400:
         raise ResolverError("LookMovie episode page returned HTTP %d." % resp.status_code)
 

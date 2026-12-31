@@ -42,8 +42,8 @@ See `syco23-resolver/README.md` for the steps without Docker.
 LookMovie sometimes answers HTTP 500 or 502 for a short time under load. The
 resolver retries those server errors and network errors with a short backoff
 (6 tries and a 20 second total budget for one resolve). If every try fails, the
-page shows `LookMovie is having server trouble (HTTP 502). Try again in a
-moment.` Retries use the same proxy as the first request.
+page shows `LookMovie is having a service outage (HTTP 502).` and the service
+update from LookMovie's site. Retries use the same proxy as the first request.
 
 You can change these settings in the environment:
 `LOOKMOVIE_RETRY_ATTEMPTS` (default 6), `LOOKMOVIE_RETRY_TIMEOUT` (seconds per

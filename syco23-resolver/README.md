@@ -146,9 +146,10 @@ expires, press Play again.
   `LOOKMOVIE_PROXY` and use a home or office network.
 - **LookMovie blocked this network (HTTP 403).** Your network is blocked. Try a
   phone hotspot or another internet connection, or set `LOOKMOVIE_PROXY`.
-- **LookMovie is having server trouble (HTTP 500/502/503/504).** LookMovie's
-  own API is down or overloaded. The resolver already retries for up to 20
-  seconds. Wait a little and press Play again.
+- **LookMovie is having a service outage (HTTP 500/502/503/504).** LookMovie's
+  own API is down or overloaded. The message also shows the service update from
+  LookMovie's site. The resolver already retries for up to 20 seconds. Wait a
+  little and press Play again.
 - **No close match.** LookMovie does not have that title. Try another movie.
 - **LookMovie has no real film for "…".** The title, the year or the video
   length does not fit any result. The message says what LookMovie has instead.
