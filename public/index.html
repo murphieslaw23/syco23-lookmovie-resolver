@@ -711,14 +711,6 @@
     <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
   </a>
   <div class="header-actions">
-    <div class="switch source-switch" id="sourceSwitch" role="group" data-i18n-aria="sourceAria">
-      <button id="srcLookmovie" class="switch-btn active" type="button" aria-pressed="true" data-source="lookmovie">LookMovie</button>
-      <button id="srcSkonflix" class="switch-btn" type="button" aria-pressed="false" data-source="skonflix">Skonflix</button>
-      <button id="srcSto" class="switch-btn" type="button" aria-pressed="false" data-source="sto">s.to</button>
-      <button id="srcWatchluna" class="switch-btn" type="button" aria-pressed="false" data-source="watchluna">WatchLuna</button>
-      <button id="srcKoddo" class="switch-btn" type="button" aria-pressed="false" data-source="koddo">Koddo</button>
-      <button id="srcStreamxtv" class="switch-btn" type="button" aria-pressed="false" data-source="streamxtv" title="StreamXTV — English source with movies and series" data-i18n-title="streamxtvTitle">StreamXTV</button>
-    </div>
     <div class="switch" role="group" data-i18n-aria="modeAria">
       <button id="tabMovie" class="switch-btn active" type="button" aria-pressed="true"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span data-i18n="movies">Movies</span></button>
       <button id="tabTv" class="switch-btn" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span data-i18n="series">Series</span></button>
@@ -1065,7 +1057,7 @@ const searchInput = el('searchInput');
 const genreRow = el('genreRow');
 const langEn = el('langEn');
 const langDe = el('langDe');
-const sourceSwitch = el('sourceSwitch');
+const sourceSwitch = null;
 chkAutoplay.checked = state.autoplayNext;
 
 function t(key, vars) {
@@ -1827,7 +1819,6 @@ async function playStream() {
   const tv = state.currentType === 'tv';
   const season = state.season || 1;
   const episode = state.episode || 1;
-  const source = SOURCE_LABELS[state.source] ? state.source : 'lookmovie';
   state.resolving = true;
   btnPlay.disabled = true;
   btnPlay.innerHTML = '<span class="spinner"></span> ' + t('resolving');
@@ -1845,28 +1836,49 @@ async function playStream() {
       qs.set('episode', String(episode));
     }
     if (state.token) qs.set('token', state.token);
-    const res = await fetch(base + '/resolve/' + source + '?' + qs.toString());
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 401) {
-      hidePlayer();
-      state.resolving = false;
-      setPlayIdle();
-      forgetToken(t('tokenRejected'));
-      return false;
-    }
-    if (!res.ok) throw new Error(data.detail || t('resolverHttp', { status: res.status }));
-    if (data.status !== 'success' || !Array.isArray(data.playable_urls) || !data.playable_urls.length) {
-      throw new Error(t('resolverNoUrls'));
-    }
-    const best = data.playable_urls.slice().sort((a, b) => {
-      const byQuality = (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0);
-      if (byQuality) return byQuality;
-      const aHls = String(a.type || '').toLowerCase() === 'hls' ? 1 : 0;
-      const bHls = String(b.type || '').toLowerCase() === 'hls' ? 1 : 0;
-      return bHls - aHls;
-    })[0];
+
+    // Query all language-compatible providers concurrently. The language
+    // preference is a tie-breaker; actual stream quality always wins.
+    const preferred = state.lang === 'de'
+      ? ['sto', 'koddo', 'lookmovie', 'skonflix', 'watchluna', 'streamxtv']
+      : ['lookmovie', 'skonflix', 'streamxtv', 'watchluna', 'koddo'];
+    const sources = tv ? preferred : preferred.filter((source) => source !== 'sto');
+    const resolved = await Promise.all(sources.map(async (source, sourceIndex) => {
+      try {
+        const res = await fetch(base + '/resolve/' + source + '?' + qs.toString());
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) throw Object.assign(new Error(t('tokenRejected')), { auth: true });
+        if (!res.ok || data.status !== 'success' || !Array.isArray(data.playable_urls)) return [];
+        return data.playable_urls.map((stream) => ({ stream, source, sourceIndex, data }));
+      } catch (error) {
+        if (error && error.auth) throw error;
+        return [];
+      }
+    }));
+    const candidates = resolved.flat();
+    if (!candidates.length) throw new Error(t('resolverNoUrls'));
+
+    const qualityScore = (value) => {
+      const label = String(value || '').toLowerCase();
+      if (/4k|2160/.test(label)) return 2160;
+      const match = label.match(/(\d{3,4})\s*p?/);
+      return match ? Number(match[1]) : (/hd/.test(label) ? 720 : 0);
+    };
+    candidates.sort((a, b) => {
+      const quality = qualityScore(b.stream.quality) - qualityScore(a.stream.quality);
+      if (quality) return quality;
+      const hls = Number(String(b.stream.type || '').toLowerCase() === 'hls') - Number(String(a.stream.type || '').toLowerCase() === 'hls');
+      return hls || a.sourceIndex - b.sourceIndex;
+    });
+
+    // Keep the full ordered ladder: the first item is the best available
+    // stream, and the next entries are retained as upgrade/fallback candidates.
+    state.streamCandidates = candidates;
+    const chosen = candidates[0];
+    const best = chosen.stream;
+    const data = chosen.data;
+    state.playedSource = chosen.source;
     const epName = (state.episodes.find((ep) => ep.episode_number === episode) || {}).name || '';
-    state.playedSource = source;
     state.resolving = false;
     attachStream(m, best, base, tv ? {
       season: data.season || season,
@@ -2300,9 +2312,7 @@ tabMovie.addEventListener('click', () => setMode('movie'));
 tabTv.addEventListener('click', () => setMode('tv'));
 langEn.addEventListener('click', () => setLang('en'));
 langDe.addEventListener('click', () => setLang('de'));
-sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
-  btn.addEventListener('click', () => setSource(btn.dataset.source));
-});
+// Stream providers are selected automatically from language and quality.
 el('seasonSelect').addEventListener('change', (e) => {
   if (state.current && state.currentType === 'tv') loadSeason(state.current.id, parseInt(e.target.value, 10) || 1);
 });
