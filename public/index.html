@@ -255,6 +255,19 @@
     font-size: 13px;
   }
   .player-title { font-weight: 650; }
+  .player-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .autoplay {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+  }
+  .autoplay input { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; margin: 0; }
+  .btn-next { padding: 7px 12px; font-size: 12px; }
   .pill {
     font-size: 11px;
     font-weight: 700;
@@ -478,7 +491,14 @@
     <section class="player-card hidden" id="playerCard">
       <div class="player-head">
         <span class="player-title" id="playerTitle">Stream</span>
-        <span class="pill">LookMovie</span>
+        <div class="player-actions">
+          <label class="autoplay hidden" id="autoplayWrap" title="Start the next episode when this one ends">
+            <input id="chkAutoplay" type="checkbox">
+            <span>Autoplay next</span>
+          </label>
+          <button id="btnNextEp" class="btn btn-primary btn-next hidden" type="button">Next episode ▶</button>
+          <span class="pill">LookMovie</span>
+        </div>
       </div>
       <video id="videoPlayer" playsinline controls></video>
       <div class="player-foot" id="playerFoot"></div>
@@ -514,8 +534,10 @@ const IMG = 'https://image.tmdb.org/t/p/';
 
 const state = {
   mode: 'movie', movies: [], page: 1, current: null, hls: null, loading: false, total: 0,
-  pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1,
+  pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
+  autoplayNext: false,
 };
+try { state.autoplayNext = localStorage.getItem('syco23:autoplay-next') === '1'; } catch (e) {}
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -527,6 +549,10 @@ const btnPlay = el('btnPlay');
 const btnMore = el('btnMore');
 const tabMovie = el('tabMovie');
 const tabTv = el('tabTv');
+const btnNextEp = el('btnNextEp');
+const autoplayWrap = el('autoplayWrap');
+const chkAutoplay = el('chkAutoplay');
+chkAutoplay.checked = state.autoplayNext;
 
 let toastTimer = null;
 function toast(msg, kind = '') {
@@ -686,6 +712,10 @@ function setHero(m) {
   state.current = m;
   state.hls && state.hls.destroy();
   state.hls = null;
+  state.playing = null;
+  el('btnNextEp').classList.add('hidden');
+  el('btnNextEp').disabled = true;
+  autoplayWrap.classList.add('hidden');
   el('playerCard').classList.add('hidden');
 
   const tv = state.mode === 'tv';
@@ -765,7 +795,7 @@ async function loadSeason(showId, seasonNumber) {
       .filter((e) => e.episode_number >= 1)
       .sort((a, b) => a.episode_number - b.episode_number);
   } catch (e) {}
-  if (state.mode !== mode || !state.current || state.current.id !== showId || state.season !== seasonNumber) return;
+  if (state.mode !== mode || !state.current || state.current.id !== showId || state.season !== seasonNumber) return false;
   epSel.innerHTML = '';
   epSel.disabled = false;
   state.episodes = eps.length ? eps : [{ episode_number: 1, name: '' }];
@@ -779,6 +809,59 @@ async function loadSeason(showId, seasonNumber) {
   epSel.value = '1';
   updateEpisodeName();
   btnPlay.disabled = false;
+  return true;
+}
+
+function nextEpisodeTarget() {
+  const p = state.playing;
+  if (!p || state.mode !== 'tv') return null;
+  const idx = p.episodes.findIndex((e) => e.episode_number === p.episode);
+  if (idx >= 0 && idx + 1 < p.episodes.length) {
+    const next = p.episodes[idx + 1];
+    return { season: p.season, episode: next.episode_number, title: next.name || '' };
+  }
+  const si = p.seasons.indexOf(p.season);
+  if (si >= 0 && si + 1 < p.seasons.length) {
+    return { season: p.seasons[si + 1], episode: 1, title: '' };
+  }
+  return null;
+}
+
+function updateNextButton() {
+  const target = nextEpisodeTarget();
+  btnNextEp.classList.toggle('hidden', !target);
+  btnNextEp.disabled = !target;
+  btnNextEp.textContent = 'Next episode ▶';
+  autoplayWrap.classList.toggle('hidden', !target);
+  chkAutoplay.checked = state.autoplayNext;
+}
+
+async function playNextEpisode() {
+  const target = nextEpisodeTarget();
+  const show = state.current;
+  if (!target || !show || state.mode !== 'tv') return;
+  const showId = show.id;
+  btnNextEp.disabled = true;
+  btnNextEp.textContent = 'Loading…';
+  if (target.season !== state.season || !state.episodes.length) {
+    el('seasonSelect').value = String(target.season);
+    const ok = await loadSeason(showId, target.season);
+    if (!ok || state.mode !== 'tv' || !state.current || state.current.id !== showId) {
+      updateNextButton();
+      return;
+    }
+  }
+  state.episode = target.episode;
+  el('episodeSelect').value = String(target.episode);
+  updateEpisodeName();
+  btnNextEp.textContent = 'Next episode ▶';
+  btnNextEp.disabled = false;
+  const started = await playStream();
+  if (!started) {
+    btnNextEp.classList.add('hidden');
+    btnNextEp.disabled = true;
+    autoplayWrap.classList.add('hidden');
+  }
 }
 
 function populateSeasonPicker(m) {
@@ -865,7 +948,7 @@ async function pickRandom() {
 
 async function playStream() {
   const m = state.current;
-  if (!m) return;
+  if (!m) return false;
   const tv = state.mode === 'tv';
   const season = state.season || 1;
   const episode = state.episode || 1;
@@ -896,11 +979,17 @@ async function playStream() {
       episode: data.episode || episode,
       title: data.episode_title || epName,
     } : null);
+    return true;
   } catch (e) {
+    state.playing = null;
+    btnNextEp.classList.add('hidden');
+    btnNextEp.disabled = true;
+    autoplayWrap.classList.add('hidden');
     el('playerCard').classList.add('hidden');
     toast('No stream: ' + e.message, 'err');
     btnPlay.disabled = false;
     btnPlay.textContent = '▶ Play stream';
+    return false;
   }
 }
 
@@ -908,6 +997,17 @@ function attachStream(movie, stream, base = '', episodeInfo = null) {
   const card = el('playerCard');
   const video = el('videoPlayer');
   card.classList.remove('hidden');
+  btnNextEp.classList.add('hidden');
+  btnNextEp.disabled = true;
+  autoplayWrap.classList.add('hidden');
+  // Remember which episode is playing, so the next-episode button can follow it.
+  state.playing = episodeInfo ? {
+    showId: movie.id,
+    season: episodeInfo.season,
+    episode: episodeInfo.episode,
+    episodes: state.episodes.map((e) => ({ episode_number: e.episode_number, name: e.name || '' })),
+    seasons: state.seasons.slice(),
+  } : null;
   let label = titleOf(movie);
   if (episodeInfo) {
     label += ' — S' + episodeInfo.season + 'E' + episodeInfo.episode;
@@ -939,6 +1039,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null) {
       toast('Stream loaded.', 'ok');
       btnPlay.disabled = false;
       btnPlay.textContent = '▶ Play stream';
+      updateNextButton();
     });
     // Small hiccups heal themselves. Only a fatal error stops playback.
     state.hls.on(Hls.Events.ERROR, (e, d) => {
@@ -952,6 +1053,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null) {
     video.play().catch(() => {});
     btnPlay.disabled = false;
     btnPlay.textContent = '▶ Play stream';
+    updateNextButton();
   } else {
     toast('This browser cannot play the stream.', 'err');
     btnPlay.disabled = false;
@@ -970,8 +1072,12 @@ function setMode(mode) {
   state.episodes = [];
   state.season = 1;
   state.episode = 1;
+  state.playing = null;
   loadToken++;
   state.loading = false;
+  btnNextEp.classList.add('hidden');
+  btnNextEp.disabled = true;
+  autoplayWrap.classList.add('hidden');
   el('playerCard').classList.add('hidden');
   el('episodePicker').classList.add('hidden');
   el('episodeName').textContent = '';
@@ -1006,6 +1112,15 @@ el('seasonSelect').addEventListener('change', (e) => {
 el('episodeSelect').addEventListener('change', (e) => {
   state.episode = parseInt(e.target.value, 10) || 1;
   updateEpisodeName();
+});
+btnNextEp.addEventListener('click', playNextEpisode);
+chkAutoplay.addEventListener('change', () => {
+  state.autoplayNext = chkAutoplay.checked;
+  try { localStorage.setItem('syco23:autoplay-next', state.autoplayNext ? '1' : '0'); } catch (e) {}
+});
+el('videoPlayer').addEventListener('ended', () => {
+  if (!state.autoplayNext) return;
+  if (nextEpisodeTarget()) playNextEpisode();
 });
 btnPick.addEventListener('click', pickRandom);
 el('btnAnother').addEventListener('click', pickRandom);
