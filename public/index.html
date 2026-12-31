@@ -221,6 +221,8 @@
     align-self: center;
   }
   .hero-poster img { width: 100%; height: 100%; object-fit: cover; }
+  .hero-rating { position: absolute; z-index: 2; top: .875rem; right: .875rem; display: inline-flex; align-items: center; gap: .25rem; padding: .45rem .7rem; border: 1px solid rgba(255,255,255,.16); border-radius: .65rem; background: rgba(8,9,11,.78); color: #e6b77f; font-size: .875rem; font-weight: 750; backdrop-filter: blur(12px); box-shadow: 0 4px 18px rgba(0,0,0,.24); }
+  .hero-rating.hidden { display: none; }
   .hero-content { min-width: 0; }
   .eyebrow {
     display: inline-flex;
@@ -644,6 +646,24 @@
     .mobile-nav .ui-icon { width: 1.125rem; height: 1.125rem; }
     .mobile-nav .watchlist-count { position: absolute; transform: translate(1.15rem, -.4rem); }
   }
+  /* Featured title: full-bleed mobile artwork with editorial overlay. */
+  @media (max-width: 520px) {
+    .hero { border-radius: var(--radius); }
+    .hero-inner { display: block; padding: 0; }
+    .hero-poster { position: relative; width: 100%; aspect-ratio: 2 / 3; border: 0; border-radius: var(--radius) var(--radius) 0 0; box-shadow: none; }
+    .hero-poster::after { content: ""; position: absolute; inset: 30% 0 0; background: linear-gradient(180deg, rgba(11,12,15,0) 0%, rgba(11,12,15,.32) 34%, rgba(11,12,15,.96) 100%); pointer-events: none; }
+    .hero-poster img { object-position: center 22%; }
+    .hero-rating { top: 1rem; right: 1rem; font-size: .9375rem; }
+    .hero-content { position: relative; z-index: 2; max-width: none; margin-top: -7.25rem; padding: 0 1rem 1.25rem; }
+    .hero-content .eyebrow { margin-bottom: .5rem; }
+    .hero h1 { max-width: 22ch; font-size: clamp(1.75rem, 8vw, 2.5rem); line-height: 1.04; text-shadow: 0 2px 18px rgba(0,0,0,.55); }
+    .facts { margin-bottom: .875rem; font-size: .75rem; color: #d7cfc4; }
+    .overview { margin: .25rem 0 1rem; max-width: none; font-size: .875rem; line-height: 1.6; -webkit-line-clamp: 5; }
+    .tags { margin-bottom: 1rem; }
+    .hero-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: .625rem; }
+    .hero-actions .btn { width: 100%; min-height: 2.875rem; }
+    .episode-picker { margin-top: .75rem; }
+  }
   @media (max-width: 380px) {
     .hero-inner { grid-template-columns: 5.75rem minmax(0, 1fr); gap: .75rem; padding: 1rem .75rem; }
     .hero h1 { font-size: 1.1875rem; }
@@ -693,6 +713,7 @@
     <div class="hero-inner wrap">
       <div class="hero-poster" id="heroPoster">
         <div class="skel" style="width:100%;height:100%;border-radius:0;"></div>
+        <span class="hero-rating hidden" id="heroRating" aria-label="Rating"></span>
       </div>
       <div class="hero-content">
         <div class="eyebrow"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-discover"></use></svg>Featured pick</div>
@@ -1202,19 +1223,21 @@ function setHero(m) {
     : m.poster_path ? 'url("' + posterUrl(m.poster_path) + '")' : 'none';
 
   const poster = el('heroPoster');
-  poster.innerHTML = '';
+  poster.innerHTML = '<span class="hero-rating hidden" id="heroRating" aria-label="Rating"></span>';
   if (m.poster_path) {
     const img = document.createElement('img');
     img.src = posterUrl(m.poster_path);
     img.alt = 'Poster of ' + titleOf(m);
-    poster.appendChild(img);
+    poster.insertBefore(img, poster.firstChild);
   }
+  const ratingBadge = el('heroRating');
+  const score = rating(m);
+  ratingBadge.textContent = score ? '★ ' + score : '';
+  ratingBadge.classList.toggle('hidden', !score);
 
   const facts = el('heroFacts');
   facts.innerHTML = '';
   const bits = [];
-  const r = rating(m);
-  if (r) bits.push('<span class="star">★ ' + r + '</span>');
   bits.push(year(m));
   if (tv) {
     const seasons = Array.isArray(m.seasons)
