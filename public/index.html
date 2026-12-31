@@ -502,6 +502,10 @@
     max-width: 80ch;
   }
   footer strong { color: #d8dde5; }
+  .playback-help { max-width: 62ch; }
+  .playback-help summary { display: inline-flex; align-items: center; gap: .5rem; color: var(--text); font-weight: 650; cursor: pointer; }
+  .playback-help summary::marker { color: var(--accent); }
+  .playback-help p { margin-top: .75rem; color: var(--muted); }
 
   /* ---------- Access token gate ---------- */
   .token-gate {
@@ -709,7 +713,7 @@
           <button id="btnPlay" class="btn btn-primary" disabled><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg>Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
-        <p class="hint">Playback uses the backend resolver. For series, pick a season and an episode first. If LookMovie blocks the server, run the local resolver and open the page from it.</p>
+        <p class="hint">Stream availability depends on resolver access.</p>
       </div>
     </div>
   </section>
@@ -746,7 +750,10 @@
     </div>
 
     <footer>
-      <strong>About playback.</strong> The backend resolves LookMovie streams for movies and series episodes, and sends the video through its stream proxy. LookMovie blocks most server networks, so if a stream does not load, run the local resolver on a home network (see README) and open the page at http://localhost:8000. Posters, movie details and series details come from TMDB.
+      <details class="playback-help">
+        <summary>Playback help</summary>
+        <p>The resolver finds and proxies available streams. Some hosting networks are blocked by the source. If playback fails, run the local resolver on your home network. Setup instructions are in the README. Movie and series metadata comes from The Movie Database.</p>
+      </details>
     </footer>
   </div>
 </main>
