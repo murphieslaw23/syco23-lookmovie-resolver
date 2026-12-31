@@ -63,7 +63,7 @@
 - [x] Check duplicate IDs, translation keys, rail endpoint configuration, retry wiring, and stale-request guards.
 - [x] Review the final diff for unrelated edits and public-brand leakage.
 - [x] Record that browser-rendered QA remains unverified if the Browser context is unavailable.
-- [x] Open a reviewable PR; do not merge without a separate approval.
+- [x] Open PR #6, complete review and merge it after the approval workflow.
 
 
 ## Verification record — 2027-01-01
@@ -74,4 +74,12 @@
 - TMDB configuration: all eight movie/series endpoint paths present; discovery paths inherit the active locale from the shared `api()` helper.
 - Concurrency, stale-response guards, per-rail retry, `aria-busy`, region/heading relationships and mobile hero override: source-level checks passed.
 - Browser-rendered responsive QA and real TMDB interaction QA: **not run**. The connected Browser context returned an originating-context error; the frontend testing workflow prohibits switching to a Playwright fallback without explicit permission.
-- Deployment: GitHub's Vercel integration automatically created a preview deployment for the PR. The first attempt failed on the inherited `includeFiles` array schema; after changing it to a string glob, commit `1042ffad740020b6365272d641bfe9a7b486efc4` reached **READY** and GitHub reported Vercel status **success**. No production promotion was initiated; PR remains open pending review.
+- Deployment: GitHub's Vercel integration created a preview deployment for PR #6. The first attempt failed on the inherited `includeFiles` array schema; after changing it to a string glob, the preview reached **READY**. PR #6 was subsequently merged into `main` as merge commit `82ecbcf04b85ed204c5089aa24bf806a69b1b194`. Vercel production deployment `dpl_8Vzo46y2GisFgF197JrSnGFU2Eve` for that merge commit is **READY**. Browser-rendered responsive and live TMDB interaction QA remain outstanding.
+
+
+## Post-merge status refresh — 2027-01-01
+
+- PR #6: **MERGED** into `main` at `82ecbcf04b85ed204c5089aa24bf806a69b1b194`.
+- Production deployment: **READY**, deployment ID `dpl_8Vzo46y2GisFgF197JrSnGFU2Eve`, commit `82ecbcf04b85ed204c5089aa24bf806a69b1b194`.
+- Re-checked current `main` source: parallel ranking loading, locale-neutral endpoint configuration, all eight movie/series paths, keyboard focus, per-rail retry, <=380px hero override and unique static IDs all pass.
+- Browser visual QA remains blocked by unavailable originating browser context. No claim of visual approval is made.
