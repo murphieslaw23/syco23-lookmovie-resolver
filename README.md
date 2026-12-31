@@ -60,6 +60,15 @@ more** fetches the next page. Playback still resolves the chosen title through
 LookMovie. Switching between Movies and Series clears the search and genre
 filter for the new mode.
 
+## Watchlist
+
+Save movies and series with the bookmark control on each poster. The Watchlist
+header control opens the saved collection; the Movies/Series switch filters it
+by media type. Saved entries persist in the current browser using the
+`cinewire:watchlist` local-storage key. No account or server-side sync is
+required, and the collection is local to that browser/device. Removing a saved
+title updates the collection immediately.
+
 ## Access token
 
 Set `ACCESS_TOKEN` in the Vercel project (Production) and redeploy to require a
