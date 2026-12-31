@@ -621,6 +621,12 @@
     .header-actions > #btnPick,
     .header-actions > #btnWatchlist,
     .header-actions > #btnTop { display: none; }
+    /* Keep source and language controls available on touch layouts. */
+    .header-actions > #sourceSwitch,
+    .header-actions > #langSwitch { display: flex; }
+    .header-actions > #sourceSwitch { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+    .header-actions > #sourceSwitch .switch-btn { flex: 0 0 auto; }
+    .header-actions > #langSwitch { flex: 0 0 auto; }
     .browse { margin-top: .875rem; padding: .75rem; gap: .75rem; }
     .search-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
     .search-box input { width: 100%; min-width: 0; min-height: 2.875rem; font-size: 1rem; }
@@ -1103,12 +1109,17 @@ tokenGate.addEventListener('keydown', (event) => {
   if (!focusable.length) { event.preventDefault(); return; }
   const first = focusable[0];
   const last = focusable[focusable.length - 1];
-  if (event.shiftKey && document.activeElement === first) {
+  if (event.shiftKey && (document.activeElement === first || !tokenGate.contains(document.activeElement))) {
     event.preventDefault();
     last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
+  } else if (!event.shiftKey && (document.activeElement === last || !tokenGate.contains(document.activeElement))) {
     event.preventDefault();
     first.focus();
+  }
+});
+tokenGate.addEventListener('focusin', (event) => {
+  if (!tokenGate.classList.contains('hidden') && !tokenGate.contains(event.target)) {
+    tokenInput.focus();
   }
 });
 
@@ -2323,7 +2334,7 @@ el('tokenForm').addEventListener('submit', (e) => {
   try { localStorage.setItem(storageKey('access-token'), value); } catch (e) {}
   tokenGate.classList.add('hidden');
   tokenError.textContent = '';
-  btnPlay.focus();
+  searchInput.focus();
 });
 searchForm.addEventListener('submit', runSearch);
 searchInput.addEventListener('search', () => {
