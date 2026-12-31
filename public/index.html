@@ -705,17 +705,17 @@
     <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
   </a>
   <div class="header-actions">
-    <div class="switch source-switch" id="sourceSwitch" role="tablist" data-i18n-aria="sourceAria">
-      <button id="srcLookmovie" class="switch-btn active" type="button" role="tab" aria-selected="true" data-source="lookmovie">LookMovie</button>
-      <button id="srcSkonflix" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="skonflix">Skonflix</button>
-      <button id="srcSto" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="sto">s.to</button>
-      <button id="srcWatchluna" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="watchluna">WatchLuna</button>
-      <button id="srcKoddo" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="koddo">Koddo</button>
-      <button id="srcStreamxtv" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="streamxtv" title="StreamXTV — English source with movies and series" data-i18n-title="streamxtvTitle">StreamXTV</button>
+    <div class="switch source-switch" id="sourceSwitch" role="group" data-i18n-aria="sourceAria">
+      <button id="srcLookmovie" class="switch-btn active" type="button" aria-pressed="true" data-source="lookmovie">LookMovie</button>
+      <button id="srcSkonflix" class="switch-btn" type="button" aria-pressed="false" data-source="skonflix">Skonflix</button>
+      <button id="srcSto" class="switch-btn" type="button" aria-pressed="false" data-source="sto">s.to</button>
+      <button id="srcWatchluna" class="switch-btn" type="button" aria-pressed="false" data-source="watchluna">WatchLuna</button>
+      <button id="srcKoddo" class="switch-btn" type="button" aria-pressed="false" data-source="koddo">Koddo</button>
+      <button id="srcStreamxtv" class="switch-btn" type="button" aria-pressed="false" data-source="streamxtv" title="StreamXTV — English source with movies and series" data-i18n-title="streamxtvTitle">StreamXTV</button>
     </div>
-    <div class="switch" role="tablist" data-i18n-aria="modeAria">
-      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span data-i18n="movies">Movies</span></button>
-      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span data-i18n="series">Series</span></button>
+    <div class="switch" role="group" data-i18n-aria="modeAria">
+      <button id="tabMovie" class="switch-btn active" type="button" aria-pressed="true"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span data-i18n="movies">Movies</span></button>
+      <button id="tabTv" class="switch-btn" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span data-i18n="series">Series</span></button>
     </div>
     <div class="switch lang-switch" id="langSwitch" role="group" data-i18n-aria="langAria">
       <button id="langEn" class="switch-btn active" type="button" aria-pressed="true">EN</button>
@@ -829,10 +829,10 @@
   </div>
 </main>
 
-<div class="token-gate hidden" id="tokenGate" role="dialog" aria-modal="true" aria-labelledby="tokenGateTitle">
+<div class="token-gate hidden" id="tokenGate" role="dialog" aria-modal="true" aria-labelledby="tokenGateTitle" aria-describedby="tokenGateDescription">
   <form class="token-card" id="tokenForm">
     <h2 id="tokenGateTitle" data-i18n="tokenTitle">Access token</h2>
-    <p data-i18n="tokenText">Enter the shared access token to play streams and subtitles. This browser remembers it.</p>
+    <p id="tokenGateDescription" data-i18n="tokenText">Enter the shared access token to play streams and subtitles. This browser remembers it.</p>
     <div class="token-row">
       <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="Access token" aria-label="Access token" data-i18n-placeholder="tokenPlaceholder" data-i18n-aria="tokenAria">
       <button class="btn btn-primary" type="submit" data-i18n="continueBtn">Continue</button>
@@ -1089,6 +1089,28 @@ function showTokenGate(message = '') {
   tokenGate.classList.remove('hidden');
   setTimeout(() => tokenInput.focus(), 30);
 }
+
+// Keep keyboard focus inside the required access dialog while it is open.
+tokenGate.addEventListener('keydown', (event) => {
+  if (tokenGate.classList.contains('hidden')) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = Array.from(tokenGate.querySelectorAll('input:not(:disabled), button:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
+    .filter((node) => node.getClientRects().length > 0);
+  if (!focusable.length) { event.preventDefault(); return; }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 function forgetToken(message = '') {
   state.token = '';
@@ -2056,8 +2078,8 @@ function setMode(mode) {
   const tv = mode === 'tv';
   tabMovie.classList.toggle('active', !tv);
   tabTv.classList.toggle('active', tv);
-  tabMovie.setAttribute('aria-selected', String(!tv));
-  tabTv.setAttribute('aria-selected', String(tv));
+  tabMovie.setAttribute('aria-pressed', String(!tv));
+  tabTv.setAttribute('aria-pressed', String(tv));
   btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
   el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
   searchInput.value = '';
@@ -2202,7 +2224,7 @@ function setSource(src) {
   sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
     const on = btn.dataset.source === src;
     btn.classList.toggle('active', on);
-    btn.setAttribute('aria-selected', String(on));
+    btn.setAttribute('aria-pressed', String(on));
   });
   // s.to has series only: switch the page to Series when it is picked.
   if (src === 'sto' && state.mode !== 'tv') setMode('tv');
@@ -2301,6 +2323,7 @@ el('tokenForm').addEventListener('submit', (e) => {
   try { localStorage.setItem(storageKey('access-token'), value); } catch (e) {}
   tokenGate.classList.add('hidden');
   tokenError.textContent = '';
+  btnPlay.focus();
 });
 searchForm.addEventListener('submit', runSearch);
 searchInput.addEventListener('search', () => {
