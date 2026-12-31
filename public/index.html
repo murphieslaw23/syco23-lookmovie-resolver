@@ -969,6 +969,8 @@ const STRINGS = {
   watchlistSeriesTitle: ['Your series watchlist', 'Deine Serien-Merkliste'],
   watchlistSavedCount: ['{count} saved', '{count} gespeichert'],
   watchlistEmpty: ['Your watchlist is empty. Save a movie or series with the bookmark button on a poster.', 'Deine Merkliste ist leer. Speichere einen Film oder eine Serie mit dem Lesezeichen auf einem Poster.'],
+  watchlistNoMovies: ['No movies saved yet. Save a movie with the bookmark button on a poster.', 'Noch keine Filme gespeichert. Speichere einen Film mit dem Lesezeichen auf einem Poster.'],
+  watchlistNoSeries: ['No series saved yet. Save a series with the bookmark button on a poster.', 'Noch keine Serien gespeichert. Speichere eine Serie mit dem Lesezeichen auf einem Poster.'],
   watchlistAdded: ['Added to watchlist.', 'Zur Merkliste hinzugefügt.'],
   watchlistRemoved: ['Removed from watchlist.', 'Aus der Merkliste entfernt.'],
   watchlistSaveError: ['Could not save watchlist in this browser.', 'Die Merkliste konnte in diesem Browser nicht gespeichert werden.'],
@@ -1009,7 +1011,7 @@ function readPreference(name) {
 }
 
 const state = {
-  mode: 'movie', movies: [], page: 1, total: 0, totalPages: 1, current: null, hls: null,
+  mode: 'movie', movies: [], page: 1, total: 0, totalPages: 1, current: null, currentType: 'movie', hls: null,
   loading: false, started: false, resolving: false,
   view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
@@ -1280,7 +1282,9 @@ function renderWatchlist() {
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'empty-msg';
-    empty.textContent = t('watchlistEmpty');
+    empty.textContent = state.watchlist.length
+      ? t(state.mode === 'tv' ? 'watchlistNoSeries' : 'watchlistNoMovies')
+      : t('watchlistEmpty');
     gridEl.appendChild(empty);
   } else addCards(items);
   btnMore.classList.add('hidden');
@@ -1293,6 +1297,7 @@ function openWatchlist() {
     state.query = '';
     state.genreId = null;
     state.genreName = '';
+    if (state.mode === 'movie' && state.source === 'sto') setSource('lookmovie');
     updateWatchlistControl();
     updateBrowseControls();
     renderGenreChips();
@@ -1343,6 +1348,7 @@ function listPath(page, mode, view, query, genreId) {
 
 function resetHero(title, overview) {
   state.current = null;
+  state.currentType = state.mode;
   state.playing = null;
   if (state.hls) { state.hls.destroy(); state.hls = null; }
   btnNextEp.classList.add('hidden');
@@ -1452,6 +1458,7 @@ async function loadPage(page) {
     state.total = 0;
     state.totalPages = 1;
     gridEl.innerHTML = '';
+    btnMore.classList.remove('hidden');
     skeletons(12);
     setGridTitle(viewLabel(view, query, genreName));
     el('gridCount').textContent = view === 'search' ? t('searching') : t('loading');
@@ -1516,7 +1523,7 @@ function renderHeroFacts(m) {
   const r = rating(m);
   if (r) bits.push('<span class="star">★ ' + r + '</span>');
   bits.push(year(m));
-  if (state.mode === 'tv') {
+  if (state.currentType === 'tv') {
     const seasons = Array.isArray(m.seasons)
       ? m.seasons.filter((s) => s.season_number >= 1).length
       : (m.number_of_seasons || 0);
@@ -1539,6 +1546,7 @@ function renderHeroFacts(m) {
 
 function setHero(m) {
   state.current = m;
+  state.currentType = state.mode;
   state.hls && state.hls.destroy();
   state.hls = null;
   state.playing = null;
@@ -1599,7 +1607,7 @@ function updateEpisodeName() {
 }
 
 async function loadSeason(showId, seasonNumber) {
-  const mode = state.mode;
+  const type = state.currentType;
   state.season = seasonNumber;
   state.episodes = [];
   const epSel = el('episodeSelect');
@@ -1614,7 +1622,7 @@ async function loadSeason(showId, seasonNumber) {
       .filter((e) => e.episode_number >= 1)
       .sort((a, b) => a.episode_number - b.episode_number);
   } catch (e) {}
-  if (state.mode !== mode || !state.current || state.current.id !== showId || state.season !== seasonNumber) return false;
+  if (state.currentType !== type || !state.current || state.current.id !== showId || state.season !== seasonNumber) return false;
   epSel.innerHTML = '';
   epSel.disabled = false;
   state.episodes = eps.length ? eps : [{ episode_number: 1, name: '' }];
@@ -1633,7 +1641,7 @@ async function loadSeason(showId, seasonNumber) {
 
 function nextEpisodeTarget() {
   const p = state.playing;
-  if (!p || state.mode !== 'tv') return null;
+  if (!p || state.currentType !== 'tv') return null;
   const idx = p.episodes.findIndex((e) => e.episode_number === p.episode);
   if (idx >= 0 && idx + 1 < p.episodes.length) {
     const next = p.episodes[idx + 1];
@@ -1658,14 +1666,14 @@ function updateNextButton() {
 async function playNextEpisode() {
   const target = nextEpisodeTarget();
   const show = state.current;
-  if (!target || !show || state.mode !== 'tv') return;
+  if (!target || !show || state.currentType !== 'tv') return;
   const showId = show.id;
   btnNextEp.disabled = true;
   btnNextEp.textContent = t('loading');
   if (target.season !== state.season || !state.episodes.length) {
     el('seasonSelect').value = String(target.season);
     const ok = await loadSeason(showId, target.season);
-    if (!ok || state.mode !== 'tv' || !state.current || state.current.id !== showId) {
+    if (!ok || state.currentType !== 'tv' || !state.current || state.current.id !== showId) {
       updateNextButton();
       return;
     }
@@ -1783,7 +1791,7 @@ function hidePlayer() {
 async function playStream() {
   const m = state.current;
   if (!m) return false;
-  const tv = state.mode === 'tv';
+  const tv = state.currentType === 'tv';
   const season = state.season || 1;
   const episode = state.episode || 1;
   const source = SOURCE_LABELS[state.source] ? state.source : 'lookmovie';
@@ -2032,18 +2040,40 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
 }
 
 function setMode(mode) {
-  if (state.mode === mode && state.view !== 'watchlist') return;
-  if (state.view === 'watchlist') state.view = 'popular';
+  if (state.mode === mode) return;
+  const watchlistOpen = state.view === 'watchlist';
   state.mode = mode;
-  if (mode === 'movie' && state.source === 'sto') setSource('lookmovie');
   state.movies = [];
   state.page = 1;
   state.total = 0;
   state.totalPages = 1;
-  state.view = 'popular';
+  if (!watchlistOpen) state.view = 'popular';
   state.query = '';
   state.genreId = null;
   state.genreName = '';
+  loadToken++;
+  state.loading = false;
+  const tv = mode === 'tv';
+  tabMovie.classList.toggle('active', !tv);
+  tabTv.classList.toggle('active', tv);
+  tabMovie.setAttribute('aria-selected', String(!tv));
+  tabTv.setAttribute('aria-selected', String(tv));
+  btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
+  el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
+  searchInput.value = '';
+  updateBrowseControls();
+  renderGenreChips();
+  if (watchlistOpen) {
+    setDiscoveryVisibility(false);
+    renderWatchlist();
+    if (state.started) {
+      loadGenres(mode);
+      loadDiscovery(mode);
+    }
+    return;
+  }
+  if (mode === 'movie' && state.source === 'sto') setSource('lookmovie');
+  updateWatchlistControl();
   state.current = null;
   state.pickerShowId = null;
   state.seasons = [];
@@ -2051,8 +2081,6 @@ function setMode(mode) {
   state.season = 1;
   state.episode = 1;
   state.playing = null;
-  loadToken++;
-  state.loading = false;
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
   autoplayWrap.classList.add('hidden');
@@ -2063,14 +2091,6 @@ function setMode(mode) {
   el('episodeName').textContent = '';
   el('episodeSelect').disabled = false;
   if (state.hls) { state.hls.destroy(); state.hls = null; }
-  const tv = mode === 'tv';
-  tabMovie.classList.toggle('active', !tv);
-  tabTv.classList.toggle('active', tv);
-  tabMovie.setAttribute('aria-selected', String(!tv));
-  tabTv.setAttribute('aria-selected', String(tv));
-  updateWatchlistControl();
-  btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
-  el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
   setGridTitle(tv ? t('popularSeries') : t('popularMovies'));
   el('heroTitle').textContent = tv ? t('loadingSeries') : t('loadingMovies');
   el('heroOverview').textContent = tv ? t('browseLoadingSeries') : t('browseLoadingMovies');
@@ -2080,9 +2100,6 @@ function setMode(mode) {
   el('heroPoster').innerHTML = '<div class="skel" style="width:100%;height:100%;border-radius:0;"></div>';
   btnPlay.disabled = true;
   setPlayButtonLabel();
-  searchInput.value = '';
-  updateBrowseControls();
-  renderGenreChips();
   if (state.started) {
     loadGenres(mode);
     loadDiscovery(mode);
@@ -2254,7 +2271,7 @@ sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
   btn.addEventListener('click', () => setSource(btn.dataset.source));
 });
 el('seasonSelect').addEventListener('change', (e) => {
-  if (state.current && state.mode === 'tv') loadSeason(state.current.id, parseInt(e.target.value, 10) || 1);
+  if (state.current && state.currentType === 'tv') loadSeason(state.current.id, parseInt(e.target.value, 10) || 1);
 });
 el('episodeSelect').addEventListener('change', (e) => {
   state.episode = parseInt(e.target.value, 10) || 1;
