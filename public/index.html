@@ -59,6 +59,9 @@
     letter-spacing: 2px;
   }
   .brand-mark { width: 34px; height: 34px; flex: 0 0 auto; display: block; }
+  .ui-icon { width: 16px; height: 16px; flex: 0 0 auto; display: inline-block; vertical-align: -3px; }
+  .section h2 .ui-icon { width: 19px; height: 19px; margin-right: 7px; }
+  .eyebrow .ui-icon { width: 15px; height: 15px; }
   .brand small {
     display: block;
     font-size: 9px;
@@ -570,8 +573,8 @@
   </a>
   <div class="header-actions">
     <div class="switch" role="tablist" aria-label="Choose movies or series">
-      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true">Movies</button>
-      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false">Series</button>
+      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg>Movies</button>
+      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Series</button>
     </div>
     <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
     <button id="btnTop" class="btn btn-ghost" title="Back to the top">↑</button>
@@ -582,7 +585,7 @@
   <section class="browse wrap" aria-label="Find movies and series">
     <form class="search-box" id="searchForm" role="search">
       <input id="searchInput" type="search" placeholder="Search movies by title…" aria-label="Search movies by title" autocomplete="off" spellcheck="false">
-      <button id="btnSearch" class="btn btn-primary" type="submit">Search</button>
+      <button id="btnSearch" class="btn btn-primary" type="submit"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-search"></use></svg>Search</button>
       <button id="btnClear" class="btn btn-ghost hidden" type="button">Clear</button>
     </form>
     <div class="genre-row" id="genreRow" role="group" aria-label="Filter by genre">
@@ -597,7 +600,7 @@
         <div class="skel" style="width:100%;height:100%;border-radius:0;"></div>
       </div>
       <div class="hero-content">
-        <div class="eyebrow">Featured pick</div>
+        <div class="eyebrow"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-discover"></use></svg>Featured pick</div>
         <h1 id="heroTitle">Loading movies…</h1>
         <div class="facts" id="heroFacts"></div>
         <p class="overview" id="heroOverview">The page is fetching popular movies from TMDB.</p>
@@ -612,7 +615,7 @@
           <span class="episode-name" id="episodeName"></span>
         </div>
         <div class="hero-actions">
-          <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
+          <button id="btnPlay" class="btn btn-primary" disabled><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg>Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
         <p class="hint">Playback uses the backend resolver. For series, pick a season and an episode first. If LookMovie blocks the server, run the local resolver and open the page from it.</p>
@@ -642,7 +645,7 @@
     </section>
 
     <div class="section">
-      <h2 id="gridTitle">Popular movies</h2>
+      <h2 id="gridTitle"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Popular movies</h2>
       <span id="gridCount"></span>
     </div>
     <div class="grid" id="grid"></div>
