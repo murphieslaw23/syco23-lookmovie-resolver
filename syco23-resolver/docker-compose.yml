@@ -14,6 +14,8 @@ services:
       - LOG_LEVEL=INFO
       - CACHE_TTL_SECONDS=300
       - CACHE_MAXSIZE=500
+      # Uncomment to send LookMovie and CDN calls through a proxy:
+      # - LOOKMOVIE_PROXY=http://user:pass@host:port
       # Uncomment to use Redis instead of in-memory cache:
       # - REDIS_URL=redis://redis:6379/0
     healthcheck:

@@ -1,217 +1,590 @@
 """
 SYCO23 — LookMovie Stream Resolver (Vercel function)
 
-Vercel entrypoint for the LookMovie HLS resolver. Same resolution logic as
-syco23-resolver/app.py, without the Redis backend: Vercel functions are
-stateless, so an in-memory TTL cache is used.
+Uses the current LookMovie v2 API (lmscript.xyz). It returns the real HLS
+stream links directly, so no ads are involved.
 
 Routes:
 - GET /api/health
 - GET /api/tmdb/{path}                  TMDB proxy, keeps the API key on the server
-- GET /api/resolve/lookmovie?tmdb_id=550&type=movie
-- GET /api?tmdb_id=550&type=movie       same handler, used by the frontend
+- GET /api/resolve/lookmovie?tmdb_id=550&title=Fight+Club&year=1999&type=movie
+- GET /api/stream/proxy?url=...&sig=... playlist and video-part proxy
+- GET /stream/proxy?url=...&sig=...     same handler
+
+Vercel functions are stateless, so proxy links are signed with an HMAC instead
+of kept in a memory allowlist. Only public host names are fetched.
 """
 
+import hashlib
+import hmac
+import ipaddress
 import logging
 import os
 import re
 import time
-from typing import Any, Dict, List, Optional
-from urllib.parse import urljoin
+from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlencode, urljoin, urlparse
 
 import httpx
-from bs4 import BeautifulSoup
 from cachetools import TTLCache
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+# httpx logs every request URL at INFO, which would put the TMDB key in the logs.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("syco23-resolver")
 
-app = FastAPI(title="SYCO23 LookMovie Resolver", version="1.3.0")
-
+BUILD_ID = "3.1.0"
+app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["GET"],
-    allow_headers=["*"],
+    CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
 )
 
-LOOKMOVIE_BASE = "https://www.lookmovie2.to"
+LOOKMOVIE_BASE = os.getenv("LOOKMOVIE_BASE", "https://www.lookmovie2.to").rstrip("/")
+LOOKMOVIE_API = os.getenv("LOOKMOVIE_API", "https://lmscript.xyz").rstrip("/")
 TMDB_BASE = "https://api.themoviedb.org/3"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-    "AppleWebKit/537.36 (KHTML, like Gecko) "
-    "Chrome/124.0 Safari/537.36"
+    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
+TMDB_API_KEY = os.getenv("TMDB_API_KEY", "").strip()
+# Optional HTTP proxy for LookMovie and its CDN: http://user:pass@host:port
+LOOKMOVIE_PROXY = os.getenv("LOOKMOVIE_PROXY", "").strip()
 
-TMDB_API_KEY = os.getenv("TMDB_API_KEY", "")
-
-# HLS manifests rotate fast, so the cache TTL stays short.
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
-
+PLAYLIST_LIMIT = 4 * 1024 * 1024
 _cache: TTLCache = TTLCache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
+tmdb_cache: TTLCache = TTLCache(maxsize=200, ttl=3600)
 
-HLS_RE = re.compile(r'https?://[^"\']+\.m3u8[^"\']*', re.IGNORECASE)
+# Signs proxy links so a fresh function instance still trusts a link from an
+# earlier resolve. TMDB_API_KEY is a server secret and stays identical across
+# instances, so it doubles as the signing key.
+PROXY_SECRET = (
+    os.getenv("PROXY_SECRET") or TMDB_API_KEY or "syco23-lookmovie-proxy"
+).encode()
+
+URI_ATTR_RE = re.compile(r'(URI=")([^"]+)(")')
 
 
 class ResolverError(Exception):
-    pass
+    """LookMovie could not give us a stream. The message goes to the page."""
 
 
-async def fetch_html(client: httpx.AsyncClient, url: str) -> str:
-    resp = await client.get(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "text/html,application/xhtml+xml",
-            "Accept-Language": "en-US,en;q=0.9",
-            "Referer": LOOKMOVIE_BASE,
-        },
-        follow_redirects=True,
-        timeout=20,
-    )
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9 ]+", " ", (text or "").lower()).strip()
+
+
+def _lm_headers() -> Dict[str, str]:
+    return {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9",
+        "Origin": LOOKMOVIE_BASE,
+        "Referer": LOOKMOVIE_BASE + "/",
+    }
+
+
+def _lm_client(timeout: float = 25) -> httpx.AsyncClient:
+    """HTTP client for LookMovie and its CDN. Uses LOOKMOVIE_PROXY when it is set.
+
+    LookMovie blocks most server networks (Vercel and other clouds get HTTP 403),
+    and its CDN only accepts stream links from the IP that asked for them. One
+    proxy for both calls keeps that IP the same.
+    """
+    kwargs: Dict[str, Any] = {"follow_redirects": True, "timeout": timeout}
+    if LOOKMOVIE_PROXY:
+        kwargs["proxy"] = LOOKMOVIE_PROXY
+    return httpx.AsyncClient(**kwargs)
+
+
+def _public_host(host: str) -> bool:
+    """Refuse IP addresses and local names, so the proxy cannot reach local hosts."""
+    if not host or "." not in host:
+        return False
+    try:
+        ipaddress.ip_address(host)
+        return False
+    except ValueError:
+        low = host.lower()
+        return low != "localhost" and not low.endswith((".local", ".localhost", ".internal"))
+
+
+def _sign(url: str) -> str:
+    return hmac.new(PROXY_SECRET, url.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
+
+
+def _valid_sig(url: str, sig: str) -> bool:
+    return bool(sig) and hmac.compare_digest(_sign(url), sig)
+
+
+def _proxy_path(target: str) -> str:
+    """A path the browser can call on this deployment to read the target."""
+    return "/stream/proxy?" + urlencode({"url": target, "sig": _sign(target)})
+
+
+def _rewrite_playlist(text: str, base_url: str) -> str:
+    """Point every playlist link back at the proxy, so the browser never calls the CDN."""
+    out: List[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            out.append(line)
+            continue
+        if stripped.startswith("#"):
+            def repl(match: "re.Match[str]") -> str:
+                absolute = urljoin(base_url, match.group(2))
+                return match.group(1) + _proxy_path(absolute) + match.group(3)
+
+            out.append(URI_ATTR_RE.sub(repl, line))
+            continue
+        out.append(_proxy_path(urljoin(base_url, stripped)))
+    return "\n".join(out) + "\n"
+
+
+def _quality_rank(quality: str) -> int:
+    digits = re.sub(r"\D", "", quality or "")
+    return int(digits) if digits else 0
+
+
+def _minutes_label(minutes: float) -> str:
+    total = int(round(minutes))
+    return "%d h %02d min" % (total // 60, total % 60)
+
+
+async def _tmdb_search(client: httpx.AsyncClient, title: str, year: Optional[str]) -> str:
+    """TMDB ID for a title, when the caller did not send one."""
+    if not (TMDB_API_KEY and title):
+        return ""
+    key = "tmdb:search:%s|%s" % (_norm(title), year or "")
+    if key in tmdb_cache:
+        return str(tmdb_cache[key] or "")
+    params: Dict[str, str] = {"api_key": TMDB_API_KEY, "query": title}
+    if year:
+        params["year"] = year
+    try:
+        resp = await client.get("%s/search/movie" % TMDB_BASE, params=params)
+        rows = resp.json().get("results") or []
+    except (httpx.HTTPError, ValueError):
+        rows = []
+    found = ""
+    want = _norm(title)
+    for row in rows:
+        if _norm(row.get("title") or "") == want:
+            found = str(row.get("id") or "")
+            break
+    tmdb_cache[key] = found
+    return found
+
+
+async def _tmdb_movie(
+    client: httpx.AsyncClient, tmdb_id: str, title: str = "", year: Optional[str] = None
+) -> Dict[str, Any]:
+    """Title, runtime and IMDb ID from TMDB. Empty when it is not available."""
+    if not TMDB_API_KEY:
+        return {}
+    tmdb_id = (tmdb_id or "").strip()
+    if not tmdb_id.isdigit():
+        tmdb_id = await _tmdb_search(client, title, year)
+        if not tmdb_id:
+            return {}
+    key = "tmdb:" + tmdb_id
+    if key in tmdb_cache:
+        return tmdb_cache[key]
+    try:
+        resp = await client.get(
+            "%s/movie/%s" % (TMDB_BASE, tmdb_id), params={"api_key": TMDB_API_KEY}
+        )
+        data = resp.json() if resp.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        data = {}
+    tmdb_cache[key] = data
+    return data
+
+
+async def _search(client: httpx.AsyncClient, title: str) -> List[Dict[str, Any]]:
+    try:
+        resp = await client.get(
+            "%s/v2/movies/search" % LOOKMOVIE_API,
+            params={"q": title, "perPage": 20},
+            headers=_lm_headers(),
+        )
+    except httpx.HTTPError as exc:
+        raise ResolverError("LookMovie did not answer the search request: %s" % exc) from exc
+
+    if resp.status_code == 403:
+        raise ResolverError(
+            "LookMovie blocked this server's network (HTTP 403). "
+            "Set LOOKMOVIE_PROXY, or run the local resolver."
+        )
     if resp.status_code >= 400:
-        raise ResolverError(f"LookMovie returned HTTP {resp.status_code}")
-    return resp.text
+        raise ResolverError("LookMovie search returned HTTP %d." % resp.status_code)
+
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise ResolverError("LookMovie returned a search answer that is not JSON.") from exc
+    items = data.get("items") if isinstance(data, dict) else None
+    if not isinstance(items, list):
+        inner = data.get("data") if isinstance(data, dict) else None
+        items = inner.get("items") if isinstance(inner, dict) else None
+    return items or []
 
 
-def extract_hls_urls(html: str, page_url: str) -> List[str]:
-    """Extract candidate HLS manifest URLs from LookMovie page HTML."""
-    urls: List[str] = []
+async def _view(client: httpx.AsyncClient, slug: str) -> Dict[str, Any]:
+    """Film details plus the real HLS stream links and subtitles."""
+    try:
+        resp = await client.get(
+            "%s/v2/movies/view" % LOOKMOVIE_API,
+            params={"slug": slug, "expand": "streams,subtitles,watch-history"},
+            headers=_lm_headers(),
+        )
+    except httpx.HTTPError as exc:
+        raise ResolverError("LookMovie did not answer the film page: %s" % exc) from exc
 
-    for m in HLS_RE.finditer(html):
-        urls.append(urljoin(page_url, m.group(0)))
+    if resp.status_code == 403:
+        raise ResolverError(
+            "LookMovie blocked this server's network (HTTP 403). "
+            "Set LOOKMOVIE_PROXY, or run the local resolver."
+        )
+    if resp.status_code >= 400:
+        raise ResolverError("LookMovie film page returned HTTP %d." % resp.status_code)
 
-    soup = BeautifulSoup(html, "html.parser")
-    for tag in soup.find_all(["source", "video", "iframe"]):
-        src = tag.get("src") or tag.get("data-src")
-        if src and ".m3u8" in src.lower():
-            urls.append(urljoin(page_url, src))
-
-    seen = set()
-    deduped: List[str] = []
-    for u in urls:
-        if u not in seen:
-            seen.add(u)
-            deduped.append(u)
-    return deduped
-
-
-def normalize_quality(url: str) -> str:
-    low = url.lower()
-    if "1080" in low or "fhd" in low:
-        return "1080p"
-    if "720" in low or "hd" in low:
-        return "720p"
-    if "480" in low or "sd" in low:
-        return "480p"
-    return "HD"
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise ResolverError("LookMovie film page returned an unexpected answer.") from exc
+    if not isinstance(data, dict):
+        raise ResolverError("LookMovie film page returned an unexpected answer.")
+    return data
 
 
-def build_cache_key(tmdb_id: str) -> str:
-    return f"syco23:lookmovie:resolve:{tmdb_id}"
+def _score(row: Dict[str, Any], want: str, year: Optional[str]) -> int:
+    got = _norm(row.get("title") or "")
+    if not got:
+        return -1
+    if got == want:
+        s = 4
+    elif got.startswith(want) or want in got:
+        s = 3
+    elif got in want:
+        s = 1
+    else:
+        return -1
+    if year and str(row.get("year") or "").isdigit():
+        diff = abs(int(row["year"]) - int(year))
+        s += 3 if diff == 0 else (1 if diff == 1 else -2)
+    return s
+
+
+def _candidates(
+    results: List[Dict[str, Any]], title: str, year: Optional[str], imdb_id: str = ""
+) -> List[Dict[str, Any]]:
+    """Order search results by fit. A LookMovie slug begins with the IMDb ID."""
+    want = _norm(title)
+    if not want:
+        return []
+    digits = imdb_id.replace("tt", "", 1)
+    ranked: List[Tuple[int, Dict[str, Any]]] = []
+    for row in results:
+        if not row.get("slug"):
+            continue
+        s = _score(row, want, year)
+        if s <= 0:
+            continue
+        row_imdb = str(row.get("imdb_id") or "")
+        if (imdb_id and row_imdb == imdb_id) or (digits and str(row["slug"]).startswith(digits)):
+            s += 10
+        ranked.append((s, row))
+    ranked.sort(key=lambda x: x[0], reverse=True)
+    return [row for _, row in ranked][:3]
+
+
+def _page_matches(info: Dict[str, Any], title: str, year: Optional[str]) -> bool:
+    """Check the title and year on the LookMovie film record."""
+    page_title = _norm(info.get("title") or "")
+    want = _norm(title)
+    if page_title and page_title != want and want not in page_title:
+        return False
+    got_year = str(info.get("year") or "")
+    if year and got_year.isdigit() and abs(int(got_year) - int(year)) > 1:
+        return False
+    return True
+
+
+async def resolve_movie(
+    client: httpx.AsyncClient,
+    title: str,
+    year: Optional[str] = None,
+    tmdb_id: str = "",
+    direct: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    info = await _tmdb_movie(direct or client, tmdb_id, title, year)
+    if not title.strip():
+        title = str(info.get("title") or "")
+    if not year and info.get("release_date"):
+        year = str(info["release_date"])[:4] or None
+    if not title.strip():
+        raise ResolverError("The movie title is missing.")
+
+    results = await _search(client, title)
+    if not results:
+        raise ResolverError('LookMovie has no movie for the search "%s".' % title)
+
+    runtime = int(info.get("runtime") or 0)
+    imdb_id = str(info.get("imdb_id") or "")
+    label = "%s%s" % (title, " (%s)" % year if year else "")
+
+    candidates = _candidates(results, title, year, imdb_id)
+    if not candidates:
+        raise ResolverError('LookMovie has no film that matches "%s".' % label)
+
+    rejected: List[str] = []
+    for match in candidates:
+        slug = match["slug"]
+        page = await _view(client, slug)
+        if not _page_matches(page, title, year):
+            log.info("Skip %s: page says %r (%s)", slug, page.get("title"), page.get("year"))
+            rejected.append(
+                'the page says "%s (%s)" instead' % (page.get("title"), page.get("year"))
+            )
+            continue
+
+        if runtime:
+            try:
+                minutes = float(page.get("duration") or 0)
+            except (TypeError, ValueError):
+                minutes = 0.0
+            if minutes and abs(minutes - runtime) > max(15, runtime * 0.15):
+                log.warning("Skip %s: stream is %.0f min, TMDB says %d min", slug, minutes, runtime)
+                rejected.append(
+                    "the file runs %s, not %s"
+                    % (_minutes_label(minutes), _minutes_label(runtime))
+                )
+                continue
+
+        streams = {
+            str(k): str(v)
+            for k, v in (page.get("streams") or {}).items()
+            if v and str(v).startswith(("http://", "https://"))
+        }
+        if not streams:
+            raise ResolverError("LookMovie has no stream for this movie right now.")
+
+        ordered = sorted(streams.items(), key=lambda kv: _quality_rank(kv[0]), reverse=True)
+        play_page = "%s/movies/play/%s" % (LOOKMOVIE_BASE, slug)
+        stream_headers = {"User-Agent": USER_AGENT, "Referer": LOOKMOVIE_BASE + "/"}
+        subtitles = [
+            {
+                "language": sub.get("language") or sub.get("iso_code") or "",
+                "iso_code": sub.get("iso_code") or "",
+                "url": sub.get("url") or "",
+            }
+            for sub in (page.get("subtitles") or [])
+            if isinstance(sub, dict) and sub.get("url")
+        ]
+
+        return {
+            "title": page.get("title") or match.get("title") or title,
+            "year": page.get("year") or match.get("year"),
+            "lookmovie_slug": slug,
+            "play_page": play_page,
+            "playable_urls": [
+                {
+                    "url": url,
+                    "proxy_url": _proxy_path(url),
+                    "quality": quality,
+                    "type": "hls",
+                    "server": "LookMovie",
+                    "headers": stream_headers,
+                }
+                for quality, url in ordered
+            ],
+            "subtitles": subtitles,
+        }
+
+    if rejected:
+        raise ResolverError(
+            'LookMovie has no real film for "%s". What it lists does not fit: %s.'
+            % (label, "; ".join(rejected))
+        )
+    raise ResolverError('LookMovie has no close match for "%s".' % label)
+
+
+def _cache_key(tmdb_id: str, title: str, year: str) -> str:
+    if tmdb_id:
+        return "syco23:lookmovie:resolve:%s" % tmdb_id
+    return "syco23:lookmovie:resolve:%s|%s" % (_norm(title), year or "")
+
+
+@app.get("/api/health")
+@app.get("/api")
+async def health() -> Any:
+    return {
+        "status": "ok",
+        "service": "syco23-lookmovie-resolver",
+        "cache": "memory",
+        "version": BUILD_ID,
+        "tmdb": bool(TMDB_API_KEY),
+        "proxy": bool(LOOKMOVIE_PROXY),
+    }
 
 
 @app.get("/api/tmdb/{path:path}")
 async def tmdb_proxy(path: str, request: Request) -> Any:
     """Forward TMDB requests so the browser never sees the API key."""
     if not TMDB_API_KEY:
-        raise HTTPException(
-            status_code=503,
-            detail="TMDB_API_KEY is not set for this deployment",
-        )
-
+        raise HTTPException(status_code=503, detail="TMDB_API_KEY is not set for this deployment")
     params = dict(request.query_params)
     params.pop("api_key", None)
     params["api_key"] = TMDB_API_KEY
-
     async with httpx.AsyncClient() as client:
         try:
             resp = await client.get(f"{TMDB_BASE}/{path}", params=params, timeout=20)
         except httpx.HTTPError as exc:
             raise HTTPException(status_code=502, detail="TMDB request failed") from exc
-
     if resp.status_code >= 400:
         raise HTTPException(status_code=resp.status_code, detail="TMDB request failed")
     return JSONResponse(resp.json())
 
 
-@app.get("/api/health")
-@app.get("/api")
 @app.get("/api/resolve/lookmovie")
-async def health_or_resolve(
-    tmdb_id: Optional[str] = Query(None, description="TMDB movie ID"),
+@app.get("/api/resolve")
+@app.get("/api")
+async def resolve_lookmovie(
+    tmdb_id: str = Query("", description="TMDB movie ID (optional, used for caching)"),
+    title: str = Query("", description="Movie title, e.g. Fight Club"),
+    year: str = Query("", description="Release year, e.g. 1999"),
     type: str = Query("movie", description="media type (movie only)"),
 ) -> Any:
-    # Without a tmdb_id this is a health check, so one function covers both paths.
-    if not tmdb_id:
-        return {"status": "ok", "service": "syco23-lookmovie-resolver", "cache": "memory"}
-
+    if not (tmdb_id.strip() or title.strip()):
+        return await health()
     if type != "movie":
         raise HTTPException(status_code=400, detail="Only movies are supported")
 
-    key = build_cache_key(tmdb_id)
-
+    key = _cache_key(tmdb_id.strip(), title, year)
     cached = _cache.get(key)
     if cached is not None:
         log.debug("Cache hit for tmdb_id=%s", tmdb_id)
         return JSONResponse(cached)
 
-    candidate_urls = [
-        f"{LOOKMOVIE_BASE}/movies/play/{tmdb_id}-0",
-        f"{LOOKMOVIE_BASE}/movies/play/{tmdb_id}",
-    ]
-
-    headers_out = {
-        "Referer": LOOKMOVIE_BASE,
-        "User-Agent": USER_AGENT,
-    }
-
-    result: Optional[Dict[str, Any]] = None
-    last_error: Optional[Exception] = None
-
-    async with httpx.AsyncClient() as client:
-        for url in candidate_urls:
-            try:
-                html = await fetch_html(client, url)
-                hls_urls = extract_hls_urls(html, url)
-                if hls_urls:
-                    result = {
-                        "status": "success",
-                        "tmdb_id": tmdb_id,
-                        "playable_urls": [
-                            {
-                                "url": u,
-                                "quality": normalize_quality(u),
-                                "type": "hls",
-                                "headers": headers_out,
-                                "server": "LookMovie",
-                            }
-                            for u in hls_urls
-                        ],
-                        "cached_at": int(time.time()),
-                        "ttl_seconds": CACHE_TTL_SECONDS,
-                    }
-                    break
-            except (ResolverError, httpx.HTTPError) as exc:
-                last_error = exc
-                log.warning("Resolver attempt failed for %s: %s", url, exc)
-                continue
-
-    if result is None:
-        message = str(last_error) if last_error else "unknown"
-        if "403" in message:
-            detail = (
-                "LookMovie blocked this server (HTTP 403). LookMovie only answers "
-                "networks it allows, and Vercel's network is not one of them. "
-                "Playback cannot work from this deployment."
+    started = time.time()
+    try:
+        async with _lm_client(25) as client, httpx.AsyncClient(
+            follow_redirects=True, timeout=25
+        ) as direct:
+            result = await resolve_movie(
+                client, title.strip(), year.strip() or None, tmdb_id.strip(), direct
             )
-        else:
-            detail = f"No LookMovie stream found for TMDB ID {tmdb_id}. Last error: {message}"
-        raise HTTPException(status_code=404, detail=detail)
+    except ResolverError as exc:
+        log.warning("Resolve failed for %r (%s): %s", title, year, exc)
+        raise HTTPException(status_code=404, detail=str(exc))
 
+    result.update(
+        {
+            "status": "success",
+            "tmdb_id": tmdb_id.strip() or None,
+            "cached_at": int(time.time()),
+            "ttl_seconds": CACHE_TTL_SECONDS,
+            "took_ms": int((time.time() - started) * 1000),
+        }
+    )
     _cache[key] = result
     return JSONResponse(result)
+
+
+@app.get("/api/stream/proxy")
+@app.get("/stream/proxy")
+async def stream_proxy(
+    request: Request,
+    url: str = Query(..., description="Full CDN URL, given by the resolver"),
+    sig: str = Query("", description="Signature from the resolver"),
+) -> Any:
+    """Fetch a playlist or video part for the browser, with the right headers."""
+    target = url.strip()
+    parsed = urlparse(target)
+    host = (parsed.hostname or "").lower()
+    if (
+        parsed.scheme not in ("http", "https")
+        or not _public_host(host)
+        or not _valid_sig(target, sig)
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="The resolver does not know this stream link. Press Play again to get a new one.",
+        )
+
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": "*/*",
+        "Accept-Encoding": "identity",
+        "Origin": LOOKMOVIE_BASE,
+        "Referer": LOOKMOVIE_BASE + "/",
+    }
+    byte_range = request.headers.get("range")
+    if byte_range:
+        headers["Range"] = byte_range
+
+    client = _lm_client(30)
+    try:
+        upstream = await client.send(
+            client.build_request("GET", target, headers=headers), stream=True
+        )
+    except httpx.HTTPError as exc:
+        await client.aclose()
+        raise HTTPException(status_code=502, detail="The stream server did not answer: %s" % exc)
+
+    final_url = str(upstream.url)
+    final_host = (urlparse(final_url).hostname or "").lower()
+    if upstream.status_code >= 400 or not _public_host(final_host):
+        code = upstream.status_code
+        await upstream.aclose()
+        await client.aclose()
+        if code >= 400:
+            raise HTTPException(
+                status_code=502,
+                detail=(
+                    "The stream server returned HTTP %d. Its network may block this server; "
+                    "try the local resolver." % code
+                ),
+            )
+        raise HTTPException(status_code=502, detail="The stream server redirected to a local host.")
+
+    content_type = upstream.headers.get("content-type", "").lower()
+    playlist = urlparse(final_url).path.lower().endswith(".m3u8") or "mpegurl" in content_type
+
+    if playlist:
+        try:
+            body = await upstream.aread()
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+        if len(body) > PLAYLIST_LIMIT:
+            raise HTTPException(status_code=502, detail="The stream playlist is too large.")
+        text = _rewrite_playlist(body.decode("utf-8", "replace"), final_url)
+        return Response(
+            content=text,
+            media_type="application/vnd.apple.mpegurl",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    async def body():
+        try:
+            async for chunk in upstream.aiter_raw():
+                yield chunk
+        finally:
+            await upstream.aclose()
+            await client.aclose()
+
+    out_headers = {"Cache-Control": "no-store", "Accept-Ranges": "bytes"}
+    for name in ("content-range", "content-length"):
+        if name in upstream.headers:
+            out_headers[name] = upstream.headers[name]
+    return StreamingResponse(
+        body(),
+        status_code=upstream.status_code,
+        media_type=upstream.headers.get("content-type", "application/octet-stream"),
+        headers=out_headers,
+    )

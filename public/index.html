@@ -419,7 +419,7 @@
           <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
-        <p class="hint">Playback needs a LookMovie resolver on a network LookMovie allows. Here the resolver also carries the video, so the browser only talks to your machine.</p>
+        <p class="hint">Playback uses the backend resolver. If LookMovie blocks the server, run the local resolver and open the page from it.</p>
       </div>
     </div>
   </section>
@@ -445,7 +445,7 @@
     </div>
 
     <footer>
-      <strong>About playback.</strong> LookMovie blocks this server, so run the resolver on a home or office network and open the page from it, for example http://localhost:8000. The resolver fetches the video for you, so the browser only talks to your machine. The rest of the page uses TMDB for posters and movie details.
+      <strong>About playback.</strong> The backend resolves LookMovie streams and sends the video through its stream proxy. LookMovie blocks most server networks, so if a stream does not load, run the local resolver on a home network (see README) and open the page at http://localhost:8000. Posters and movie details come from TMDB.
     </footer>
   </div>
 </main>
@@ -730,7 +730,7 @@ function attachStream(movie, stream, base = '') {
   card.classList.remove('hidden');
   el('playerTitle').textContent = movie.title;
   el('playerFoot').innerHTML = '';
-  // The resolver proxies the stream, so the browser only talks to this machine.
+  // The resolver proxies the stream, so the browser only talks to the resolver.
   const src = stream.proxy_url ? base + stream.proxy_url : stream.url;
   const a = document.createElement('a');
   a.href = src;

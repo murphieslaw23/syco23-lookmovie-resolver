@@ -6,9 +6,15 @@ one origin.
 
 ## Why run it at home
 
-LookMovie answers normal home and office networks. It blocks most server
-networks, including Vercel. That is why the deployed page can show posters but
-cannot play. Run this app on your own computer and open the page from it.
+LookMovie blocks server networks at times, including Vercel's (HTTP 403). If
+the deployed backend gets that error, run this app on your own computer and
+open the page from it.
+
+On a server network, set `LOOKMOVIE_PROXY=http://user:pass@host:port` (also
+`LOOKMOVIE_PROXY` in `.env`, `socks5://` works too). LookMovie's stream CDN only
+accepts links from the IP that resolved them, so the same proxy is used for the
+LookMovie API and for the stream. The exit IP must stay the same for a whole
+playback.
 
 ## Quick start with Docker
 
@@ -58,7 +64,7 @@ Then open <http://localhost:8000>.
 - `GET /health` — health check
 - `GET /api/tmdb/<path>` — TMDB proxy (keeps the API key on this machine)
 - `GET /resolve/lookmovie?title=Fight%20Club&year=1999&tmdb_id=550` — resolve streams
-- `GET /stream/proxy?url=<cdn url>&ref=<play page>` — stream proxy (see below)
+- `GET /stream/proxy?url=<cdn url>` — stream proxy (see below)
 - `DELETE /cache/clear` — drop cached stream links
 
 A successful answer looks like this:
@@ -72,9 +78,9 @@ A successful answer looks like this:
     {
       "url": "https://srv…/index.m3u8",
       "proxy_url": "/stream/proxy?url=https%3A%2F%2Fsrv…%2Findex.m3u8",
-      "quality": "480p",
+      "quality": "1080p",
       "type": "hls",
-      "headers": {"Referer": "https://www.lookmovie2.to/movies/play/…"}
+      "headers": {"Referer": "https://www.lookmovie2.to/", "User-Agent": "…"}
     }
   ]
 }
@@ -83,11 +89,9 @@ A successful answer looks like this:
 ## Stream proxy
 
 The resolver reads the stream for the browser. The page loads `/stream/proxy`,
-not the CDN. The proxy sends a browser `User-Agent`, rewrites the playlist, and
-passes the video parts with byte ranges. The browser only talks to your machine.
-This also works when your network blocks the CDN.
-
-You can leave the `Referer` header off: the CDN answers without it (checked).
+not the CDN. The proxy sends a browser `User-Agent`, `Origin` and `Referer`,
+rewrites the playlist, and passes the video parts with byte ranges. The browser
+only talks to your machine.
 
 The proxy only fetches hosts that a `/resolve/lookmovie` answer gave it. It
 refuses IP addresses and bare host names, so it cannot reach your local network.
@@ -95,26 +99,28 @@ It also sends video parts as they arrive, so a big file never sits in memory.
 
 ## What it does
 
-1. Search LookMovie with `/api/v1/movies/do-search/`.
+1. Search LookMovie with `GET lmscript.xyz/v2/movies/search` (title, year,
+   slug, IMDb ID).
 2. Ask TMDB for the runtime and IMDb ID of the film (from `tmdb_id`, or a
    TMDB title search when you give no ID).
 3. Order the results. A LookMovie slug starts with the IMDb ID, so that result
    goes first.
-4. Open `/movies/play/<slug>` and read the title, the year and the stream token
-   from the page. Skip the page when its title or year does not fit.
-5. Read the video length from the playlist. Skip it when it is far from the TMDB
-   runtime (more than 15% or 15 minutes off). This catches a page that claims
-   the right film but plays another one.
-6. Try up to three results. Ask `/api/v1/security/movie-access` for the stream
-   URLs of the first page that passes.
+4. Open `lmscript.xyz/v2/movies/view?slug=…&expand=streams,subtitles` for the
+   chosen result. Skip it when its title or year does not fit.
+5. Skip it when its duration is far from the TMDB runtime (more than 15% or
+   15 minutes off). This catches a page that claims the right film but plays
+   another one.
+6. Return the HLS stream links of the first result that passes, and its
+   subtitles. Try up to three results.
 7. Cache the result for 5 minutes (`CACHE_TTL_SECONDS`).
 
-Stream links are short-lived. If one expires, press Play again.
+Stream links are short-lived and tied to the IP that resolved them. If one
+expires, press Play again.
 
 ## If playback fails
 
 - **LookMovie blocked this network (HTTP 403).** Your network is blocked. Try a
-  phone hotspot or another internet connection.
+  phone hotspot or another internet connection, or set `LOOKMOVIE_PROXY`.
 - **No close match.** LookMovie does not have that title. Try another movie.
 - **LookMovie has no real film for "…".** The title, the year or the video
   length does not fit any result. The message says what LookMovie has instead.

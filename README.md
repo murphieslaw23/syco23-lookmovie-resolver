@@ -4,13 +4,23 @@ SYCO23 random movie stream frontend and LookMovie HLS resolver backend
 ## Two parts
 
 - `public/index.html` — the movie page. Vercel serves it and the `/api` function.
-- `syco23-resolver/` — the FastAPI resolver that finds real LookMovie streams.
+- `api/index.py` — the Vercel function. It resolves LookMovie streams through the
+  current LookMovie API (`lmscript.xyz`) and proxies the stream with signed
+  links. Routes: `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,
+  `/api/stream/proxy` (also at `/stream/proxy`).
+- `syco23-resolver/` — the same resolver as a local FastAPI app (Docker).
 
 ## Playback
 
-LookMovie blocks Vercel, so the deployed page can show posters but cannot play.
-To watch, run the resolver on your own network. It serves the same page at
-<http://localhost:8000>, where playback works.
+LookMovie sometimes blocks server networks, including Vercel's (HTTP 403), and
+its stream CDN only accepts links from the IP that resolved them. When the
+deployed backend gets HTTP 403:
+
+- Set `LOOKMOVIE_PROXY=http://user:pass@host:port` in the Vercel project
+  (Settings → Environment Variables) to a proxy with a stable exit IP, then
+  redeploy. One proxy is used for the API and for the stream, so the IP stays
+  the same. `socks5://` works too (adds `socksio`).
+- Or run the resolver on your own network, where LookMovie answers directly:
 
 ```bash
 cd syco23-resolver
@@ -18,4 +28,17 @@ cp .env.example .env      # then put your TMDB key in .env
 docker compose up --build
 ```
 
+Then open <http://localhost:8000>; the page and the resolver share one origin.
+
 See `syco23-resolver/README.md` for the steps without Docker.
+
+## Deployment
+
+- The Vercel project `syco23-lookmovie-resolver` is linked to this GitHub
+  repository. A push to `main` deploys `public/index.html` and the FastAPI
+  function `api/index.py` (routes under `/api`, plus `/resolve/lookmovie` and
+  `/stream/proxy` rewrites).
+- Set `LOOKMOVIE_PROXY` in the Vercel project (Settings → Environment Variables,
+  Production) and redeploy. `/api/health` shows `"proxy": true` when it is set.
+- One proxy is used for the LookMovie API and for the stream CDN. The exit IP
+  must stay the same for a whole playback.

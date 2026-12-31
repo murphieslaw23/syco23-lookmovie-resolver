@@ -8,6 +8,10 @@
     {
       "source": "/resolve/lookmovie",
       "destination": "/api"
+    },
+    {
+      "source": "/stream/proxy",
+      "destination": "/api/stream/proxy"
     }
   ]
 }
