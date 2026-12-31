@@ -3,19 +3,19 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SYCO23 — Movie &amp; Series Stream</title>
-<meta name="description" content="Search movies and series by title or genre, look at the poster and details, and try to stream it.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23ffb54d'/%3E%3C/svg%3E">
+<title>CINEWIRE — Movies &amp; Series</title>
+<meta name="description" content="Discover movies and series with CINEWIRE. Search by title or genre, explore title details, and access available streams.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23c18b5a'/%3E%3C/svg%3E">
 <style>
   :root {
     --bg: #0b0c0f;
     --panel: #14161b;
     --panel-2: #1a1d23;
     --line: #262a33;
-    --text: #f2f3f5;
-    --muted: #9aa0aa;
-    --accent: #ffb54d;
-    --accent-2: #ff7a45;
+    --text: #f3ece1;
+    --muted: #a69c90;
+    --accent: #c18b5a;
+    --accent-2: #996147;
     --good: #6ee7a8;
     --bad: #ff7b7b;
     --radius: 14px;
@@ -55,12 +55,6 @@
     font-weight: 800;
     letter-spacing: 2px;
   }
-  .brand .dot {
-    width: 10px; height: 10px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
-    box-shadow: 0 0 14px rgba(255, 181, 77, 0.7);
-  }
   .brand small {
     display: block;
     font-size: 9px;
@@ -87,11 +81,11 @@
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .btn:disabled { opacity: 0.5; cursor: not-allowed; }
   .btn-primary {
-    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    background: var(--accent);
     border-color: transparent;
-    color: #1a1205;
+    color: #19130f;
   }
-  .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #ffc470, #ff8a5c); border-color: transparent; }
+  .btn-primary:hover:not(:disabled) { background: #d09b6d; border-color: transparent; }
   .btn-ghost { background: transparent; }
   .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
   .switch {
@@ -114,7 +108,7 @@
     white-space: nowrap;
   }
   .switch-btn:hover:not(.active) { color: var(--text); }
-  .switch-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a1205; }
+  .switch-btn.active { background: var(--accent); color: #19130f; }
 
   /* ---------- Layout ---------- */
   main { padding-bottom: 60px; }
@@ -566,9 +560,8 @@
 <body>
 
 <header>
-  <div class="brand">
-    <span class="dot"></span>
-    <span>SYCO23<small>MOVIE &amp; SERIES STREAM</small></span>
+  <div class="brand" aria-label="CINEWIRE">
+    <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
   </div>
   <div class="header-actions">
     <div class="switch" role="tablist" aria-label="Choose movies or series">
@@ -683,6 +676,24 @@ let TMDB = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
 let TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
 const IMG = 'https://image.tmdb.org/t/p/';
 
+const storageKey = (name) => 'cinewire:' + name;
+function readPreference(name) {
+  try {
+    const key = storageKey(name);
+    const current = localStorage.getItem(key);
+    if (current !== null) return current;
+    const legacyKey = 'syco23:' + name;
+    const legacy = localStorage.getItem(legacyKey);
+    if (legacy !== null) {
+      localStorage.setItem(key, legacy);
+      localStorage.removeItem(legacyKey);
+    }
+    return legacy;
+  } catch (e) {
+    return null;
+  }
+}
+
 const state = {
   mode: 'movie', movies: [], page: 1, current: null, hls: null, loading: false, total: 0,
   view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
@@ -690,8 +701,8 @@ const state = {
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
   authRequired: false, token: '',
 };
-try { state.autoplayNext = localStorage.getItem('syco23:autoplay-next') === '1'; } catch (e) {}
-try { state.token = localStorage.getItem('syco23:access-token') || ''; } catch (e) {}
+state.autoplayNext = readPreference('autoplay-next') === '1';
+state.token = readPreference('access-token') || '';
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -733,7 +744,7 @@ function showTokenGate(message = '') {
 
 function forgetToken(message = '') {
   state.token = '';
-  try { localStorage.removeItem('syco23:access-token'); } catch (e) {}
+  try { localStorage.removeItem(storageKey('access-token')); } catch (e) {}
   showTokenGate(message);
 }
 
@@ -1597,7 +1608,7 @@ subtitleSelect.addEventListener('change', () => {
 });
 chkAutoplay.addEventListener('change', () => {
   state.autoplayNext = chkAutoplay.checked;
-  try { localStorage.setItem('syco23:autoplay-next', state.autoplayNext ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem(storageKey('autoplay-next'), state.autoplayNext ? '1' : '0'); } catch (e) {}
 });
 el('videoPlayer').addEventListener('ended', () => {
   if (!state.autoplayNext) return;
@@ -1612,7 +1623,7 @@ el('tokenForm').addEventListener('submit', (e) => {
     return;
   }
   state.token = value;
-  try { localStorage.setItem('syco23:access-token', value); } catch (e) {}
+  try { localStorage.setItem(storageKey('access-token'), value); } catch (e) {}
   tokenGate.classList.add('hidden');
   tokenError.textContent = '';
 });
