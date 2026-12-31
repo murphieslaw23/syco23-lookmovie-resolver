@@ -1,26 +1,42 @@
-# CINEWIRE brand identity sheet — QA record
+# CINEWIRE identity sheet v1 — visual QA
 
-- **Asset:** `CINEWIRE-brand-identity-sheet-v1.png`
-- **Picsart job:** `2a6a9c59-46dc-4809-b192-ffa2cf13c3ec`
-- **Model:** `gpt-image-2.6-sunburst`
-- **Dimensions:** 2048 × 2048 PNG (2,557,881 bytes)
-- **Drive:** `CINEWIRE/Brand`
-- **Status:** REVIEW PENDING — NOT APPROVED FOR PRODUCTION
+**Review result:** Pass with notes  
+**Review input:** User-uploaded `IMG_0814.jpeg` (1536 × 1536, JPEG)  
+**Review date:** 2026-12-31
 
-## Evidence available
-Picsart reports the file as a PNG, 2048 × 2048 pixels and 2,557,881 bytes. The file is durably stored in the CINEWIRE Brand folder.
+## Visual review
 
-## Limitation
-The actual image bytes could not be retrieved by the current runtime, and the Picsart asset panel exposes a preview to the user but not a visual payload to the reviewer. Metadata-only validation is not sufficient to approve a logo or icon contact sheet.
+- Wordmark reads CINEWIRE and is legible.
+- The three-slat mark is distinctive and repeats consistently in the wordmark, app tile and standalone symbol.
+- The app tile uses a charcoal rounded-square field with warm ivory, amber and copper slats.
+- Six glyphs form a coherent set: discover/compass, cinema/clapperboard, library/stacked screen, search, watchlist/bookmark and play.
+- The palette is consistent with the CINEWIRE direction: charcoal, warm ivory, muted amber and copper.
+- No SYCO23 or SYSTEM CORRUPT marks appear in the supplied sheet.
 
-## Required visual QA
-- [ ] Verify CINEWIRE wordmark spelling, geometry and legibility.
-- [ ] Verify app icon shape and recognition at 24, 48 and 128 px.
-- [ ] Verify favicon recognizability at 16 and 32 px.
-- [ ] Verify all six UI glyphs and their semantic clarity.
-- [ ] Verify charcoal, warm ivory and muted copper/amber palette.
-- [ ] Check that no SYCO23 / SYSTEM CORRUPT branding or unrelated text appears.
-- [ ] Check edges, background, transparency and crop boundaries.
+## Derivatives prepared
 
-## Next action
-Once the image is available for direct inspection, record the QA verdict. Only then split the contact sheet into individual assets and integrate approved files into the frontend. No further credit-consuming generation is authorized by this QA record.
+The following crops were prepared from the uploaded review image and packed in `cinewire-brand-assets-v1.zip`:
+
+- `cinewire-wordmark.png`
+- `cinewire-symbol.png`
+- `cinewire-app-icon-source-405.png`
+- `icon-discover.png`
+- `icon-cinema.png`
+- `icon-library.png`
+- `icon-search.png`
+- `icon-watchlist.png`
+- `icon-play.png`
+
+Standalone marks and glyphs have transparent backgrounds. The app tile retains its charcoal background.
+
+## Notes and release gate
+
+The uploaded review source is a 1536 × 1536 JPEG, not the original 2048 × 2048 Picsart PNG. The derivatives therefore inherit the uploaded image's raster resolution and JPEG compression. The app icon crop is 405 × 405; it must not be represented as a native 1024 px export.
+
+Before production integration:
+1. Inspect each derivative at target display sizes, including 16 px and 32 px symbol/favicons.
+2. Check transparent edges against both light and dark surfaces.
+3. Validate icon meaning and stroke/weight consistency in the actual responsive frontend.
+4. Prefer re-cropping from the original Picsart PNG if a higher-resolution source becomes available.
+
+**Decision:** The identity direction is visually accepted with notes. Derivatives are prepared; production frontend integration remains pending repository asset publication and small-size QA.
