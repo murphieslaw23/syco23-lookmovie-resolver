@@ -37,7 +37,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("syco23-resolver")
 
-BUILD_ID = "3.3.0"
+BUILD_ID = "3.3.1"
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
