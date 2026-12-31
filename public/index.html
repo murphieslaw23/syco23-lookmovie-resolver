@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>CINEWIRE — Movies &amp; Series</title>
 <meta name="description" content="Discover movies and series with CINEWIRE. Search by title or genre, explore title details, and access available streams.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23c18b5a'/%3E%3C/svg%3E">
+<link rel="icon" type="image/svg+xml" href="/assets/cinewire-mark.svg">
+<link rel="apple-touch-icon" href="/assets/cinewire-app-icon.svg">
 <style>
   :root {
     --bg: #0b0c0f;
@@ -48,6 +49,8 @@
     border-bottom: 1px solid var(--line);
   }
   .brand {
+    text-decoration: none;
+    color: inherit;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -55,6 +58,7 @@
     font-weight: 800;
     letter-spacing: 2px;
   }
+  .brand-mark { width: 34px; height: 34px; flex: 0 0 auto; display: block; }
   .brand small {
     display: block;
     font-size: 9px;
@@ -560,9 +564,10 @@
 <body>
 
 <header>
-  <div class="brand" aria-label="CINEWIRE">
+  <a class="brand" href="/" aria-label="CINEWIRE home">
+    <img class="brand-mark" src="/assets/cinewire-mark.svg" alt="" width="34" height="34">
     <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
-  </div>
+  </a>
   <div class="header-actions">
     <div class="switch" role="tablist" aria-label="Choose movies or series">
       <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true">Movies</button>
