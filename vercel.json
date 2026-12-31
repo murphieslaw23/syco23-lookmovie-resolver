@@ -2,7 +2,7 @@
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "includeFiles": ["api/_resolvers.py", "api/_backend_shared.py"]
+      "includeFiles": "api/{_resolvers,_backend_shared}.py"
     }
   },
   "rewrites": [
