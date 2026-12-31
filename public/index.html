@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SYCO23 — Random Movie Stream</title>
-<meta name="description" content="Pick a random movie, look at the poster and details, and try to stream it.">
+<title>SYCO23 — Random Movie &amp; Series Stream</title>
+<meta name="description" content="Pick a random movie or series, look at the poster and details, and try to stream it.">
 <style>
   :root {
     --bg: #0b0c0f;
@@ -92,7 +92,28 @@
   }
   .btn-primary:hover:not(:disabled) { background: linear-gradient(135deg, #ffc470, #ff8a5c); border-color: transparent; }
   .btn-ghost { background: transparent; }
-  .header-actions { display: flex; gap: 10px; }
+  .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .switch {
+    display: inline-flex;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .switch-btn {
+    border: 0;
+    background: transparent;
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 650;
+    cursor: pointer;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .switch-btn:hover:not(.active) { color: var(--text); }
+  .switch-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a1205; }
 
   /* ---------- Layout ---------- */
   main { padding-bottom: 60px; }
@@ -195,6 +216,20 @@
   }
   .tag.soft { color: var(--muted); }
   .hero-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  .episode-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 16px; }
+  .picker-label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .select {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 13px;
+    max-width: 190px;
+  }
+  .select:disabled { opacity: 0.6; }
+  .episode-name { font-size: 13px; color: #c9ced6; }
   .hint {
     margin-top: 12px;
     font-size: 12px;
@@ -386,6 +421,8 @@
     .hero-inner { grid-template-columns: 1fr; align-items: start; }
     .hero-poster { width: 150px; }
     .header-actions .label { display: none; }
+    .header-actions { gap: 6px; }
+    .switch-btn { padding: 6px 9px; font-size: 12px; }
   }
 </style>
 </head>
@@ -394,9 +431,13 @@
 <header>
   <div class="brand">
     <span class="dot"></span>
-    <span>SYCO23<small>RANDOM MOVIE STREAM</small></span>
+    <span>SYCO23<small>RANDOM MOVIE &amp; SERIES STREAM</small></span>
   </div>
   <div class="header-actions">
+    <div class="switch" role="tablist" aria-label="Choose movies or series">
+      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true">Movies</button>
+      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false">Series</button>
+    </div>
     <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
     <button id="btnTop" class="btn btn-ghost" title="Back to the top">↑</button>
   </div>
@@ -415,11 +456,20 @@
         <div class="facts" id="heroFacts"></div>
         <p class="overview" id="heroOverview">The page is fetching popular movies from TMDB.</p>
         <div class="tags" id="heroTags"></div>
+        <div class="episode-picker hidden" id="episodePicker">
+          <label class="picker-label">Season
+            <select id="seasonSelect" class="select" aria-label="Season"></select>
+          </label>
+          <label class="picker-label">Episode
+            <select id="episodeSelect" class="select" aria-label="Episode"></select>
+          </label>
+          <span class="episode-name" id="episodeName"></span>
+        </div>
         <div class="hero-actions">
           <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
-        <p class="hint">Playback uses the backend resolver. If LookMovie blocks the server, run the local resolver and open the page from it.</p>
+        <p class="hint">Playback uses the backend resolver. For series, pick a season and an episode first. If LookMovie blocks the server, run the local resolver and open the page from it.</p>
       </div>
     </div>
   </section>
@@ -435,7 +485,7 @@
     </section>
 
     <div class="section">
-      <h2>Popular now</h2>
+      <h2 id="gridTitle">Popular movies</h2>
       <span id="gridCount"></span>
     </div>
     <div class="grid" id="grid"></div>
@@ -445,7 +495,7 @@
     </div>
 
     <footer>
-      <strong>About playback.</strong> The backend resolves LookMovie streams and sends the video through its stream proxy. LookMovie blocks most server networks, so if a stream does not load, run the local resolver on a home network (see README) and open the page at http://localhost:8000. Posters and movie details come from TMDB.
+      <strong>About playback.</strong> The backend resolves LookMovie streams for movies and series episodes, and sends the video through its stream proxy. LookMovie blocks most server networks, so if a stream does not load, run the local resolver on a home network (see README) and open the page at http://localhost:8000. Posters, movie details and series details come from TMDB.
     </footer>
   </div>
 </main>
@@ -462,7 +512,11 @@ let TMDB = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
 let TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
 const IMG = 'https://image.tmdb.org/t/p/';
 
-const state = { movies: [], page: 1, current: null, hls: null, loading: false, total: 0 };
+const state = {
+  mode: 'movie', movies: [], page: 1, current: null, hls: null, loading: false, total: 0,
+  pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1,
+};
+let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
 const gridEl = el('grid');
@@ -471,6 +525,8 @@ const toastEl = el('toast');
 const btnPick = el('btnPick');
 const btnPlay = el('btnPlay');
 const btnMore = el('btnMore');
+const tabMovie = el('tabMovie');
+const tabTv = el('tabTv');
 
 let toastTimer = null;
 function toast(msg, kind = '') {
@@ -517,7 +573,9 @@ async function api(path) {
   return res.json();
 }
 
-const year = (m) => (m.release_date ? String(m.release_date).slice(0, 4) : '—');
+const titleOf = (m) => m.title || m.name || 'Unknown title';
+const dateOf = (m) => m.release_date || m.first_air_date || '';
+const year = (m) => { const d = dateOf(m); return d ? String(d).slice(0, 4) : '—'; };
 const rating = (m) => (typeof m.vote_average === 'number' && m.vote_average > 0 ? m.vote_average.toFixed(1) : null);
 const posterUrl = (p) => IMG + 'w500' + p;
 const backdropUrl = (p) => IMG + 'w1280' + p;
@@ -536,14 +594,14 @@ function addCards(movies) {
     const card = document.createElement('button');
     card.className = 'card';
     card.type = 'button';
-    card.setAttribute('aria-label', m.title + ' (' + year(m) + ')');
+    card.setAttribute('aria-label', titleOf(m) + ' (' + year(m) + ')');
 
     const box = document.createElement('div');
     box.className = 'card-poster';
 
     const img = document.createElement('img');
     img.src = posterUrl(m.poster_path);
-    img.alt = 'Poster of ' + m.title;
+    img.alt = 'Poster of ' + titleOf(m);
     img.loading = 'lazy';
     img.decoding = 'async';
     img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
@@ -559,23 +617,26 @@ function addCards(movies) {
 
     const title = document.createElement('div');
     title.className = 'card-title';
-    title.textContent = m.title;
+    title.textContent = titleOf(m);
 
     const sub = document.createElement('div');
     sub.className = 'card-year';
     sub.textContent = year(m);
 
     card.append(box, title, sub);
-    card.addEventListener('click', () => selectMovie(m, true));
+    card.addEventListener('click', () => selectItem(m, true));
     frag.appendChild(card);
   }
   gridEl.appendChild(frag);
 }
 
 async function loadPage(page) {
-  if (state.loading) return;
-  state.loading = true;
   const first = page === 1;
+  if (!first && state.loading) return;
+  const token = ++loadToken;
+  const mode = state.mode;
+  const noun = mode === 'tv' ? 'series' : 'movies';
+  state.loading = true;
   if (first) {
     gridEl.innerHTML = '';
     skeletons(12);
@@ -584,7 +645,9 @@ async function loadPage(page) {
     btnMore.textContent = 'Loading…';
   }
   try {
-    const data = await api('/movie/popular?language=en-US&page=' + page);
+    const path = (mode === 'tv' ? '/tv/popular' : '/movie/popular') + '?language=en-US&page=' + page;
+    const data = await api(path);
+    if (token !== loadToken || state.mode !== mode) return;
     const list = (data.results || []).filter((m) => m.poster_path);
     if (first) gridEl.innerHTML = '';
     addCards(list);
@@ -594,27 +657,28 @@ async function loadPage(page) {
     el('gridCount').textContent = list.length + ' shown · ' + state.movies.length + ' loaded';
     if (first) {
       const pick = list[Math.floor(Math.random() * list.length)];
-      if (pick) selectMovie(pick, false);
+      if (pick) selectItem(pick, false);
     }
     if (page >= (data.total_pages || 1)) {
       btnMore.disabled = true;
-      btnMore.textContent = 'No more movies';
+      btnMore.textContent = 'No more ' + noun;
     } else {
       btnMore.disabled = false;
-      btnMore.textContent = 'Load more movies';
+      btnMore.textContent = 'Load more ' + noun;
     }
   } catch (e) {
+    if (token !== loadToken || state.mode !== mode) return;
     if (first) {
       gridEl.innerHTML = '';
       const msg = document.createElement('p');
       msg.style.color = 'var(--muted)';
       msg.style.gridColumn = '1 / -1';
-      msg.textContent = 'Could not load movies: ' + e.message;
+      msg.textContent = 'Could not load ' + noun + ': ' + e.message;
       gridEl.appendChild(msg);
     }
     toast(e.message, 'err');
   } finally {
-    state.loading = false;
+    if (token === loadToken) state.loading = false;
   }
 }
 
@@ -624,7 +688,8 @@ function setHero(m) {
   state.hls = null;
   el('playerCard').classList.add('hidden');
 
-  el('heroTitle').textContent = m.title || 'Unknown title';
+  const tv = state.mode === 'tv';
+  el('heroTitle').textContent = titleOf(m);
   el('heroBg').style.backgroundImage = m.backdrop_path
     ? 'url("' + backdropUrl(m.backdrop_path) + '")'
     : m.poster_path ? 'url("' + posterUrl(m.poster_path) + '")' : 'none';
@@ -634,7 +699,7 @@ function setHero(m) {
   if (m.poster_path) {
     const img = document.createElement('img');
     img.src = posterUrl(m.poster_path);
-    img.alt = 'Poster of ' + m.title;
+    img.alt = 'Poster of ' + titleOf(m);
     poster.appendChild(img);
   }
 
@@ -644,7 +709,15 @@ function setHero(m) {
   const r = rating(m);
   if (r) bits.push('<span class="star">★ ' + r + '</span>');
   bits.push(year(m));
-  if (m.runtime) bits.push(m.runtime + ' min');
+  if (tv) {
+    const seasons = Array.isArray(m.seasons)
+      ? m.seasons.filter((s) => s.season_number >= 1).length
+      : (m.number_of_seasons || 0);
+    if (seasons) bits.push(seasons + (seasons === 1 ? ' season' : ' seasons'));
+    if (m.number_of_episodes) bits.push(m.number_of_episodes + ' episodes');
+  } else if (m.runtime) {
+    bits.push(m.runtime + ' min');
+  }
   (m.genres || []).slice(0, 3).forEach((g) => bits.push(g.name));
   facts.innerHTML = bits.map((b) => '<span>' + b + '</span>').join('<span style="opacity:.35">·</span>');
 
@@ -652,62 +725,164 @@ function setHero(m) {
 
   const tags = el('heroTags');
   tags.innerHTML = '';
-  (m.keywords && m.keywords.keywords ? m.keywords.keywords.slice(0, 5) : []).forEach((k) => {
+  const keywords = m.keywords && (m.keywords.keywords || m.keywords.results);
+  (keywords || []).slice(0, 5).forEach((k) => {
     const t = document.createElement('span');
     t.className = 'tag soft';
     t.textContent = '#' + k.name;
     tags.appendChild(t);
   });
 
+  const picker = el('episodePicker');
+  if (tv) {
+    picker.classList.remove('hidden');
+    populateSeasonPicker(m);
+    btnPlay.disabled = !(state.pickerShowId === m.id && state.episodes.length);
+  } else {
+    picker.classList.add('hidden');
+    btnPlay.disabled = false;
+  }
+}
+
+function updateEpisodeName() {
+  const ep = state.episodes.find((e) => e.episode_number === state.episode);
+  el('episodeName').textContent = ep && ep.name ? ep.name : '';
+}
+
+async function loadSeason(showId, seasonNumber) {
+  const mode = state.mode;
+  state.season = seasonNumber;
+  state.episodes = [];
+  const epSel = el('episodeSelect');
+  epSel.innerHTML = '<option value="1">Loading…</option>';
+  epSel.disabled = true;
+  el('episodeName').textContent = 'Loading episodes…';
+  btnPlay.disabled = true;
+  let eps = [];
+  try {
+    const data = await api('/tv/' + showId + '/season/' + seasonNumber + '?language=en-US');
+    eps = (data.episodes || [])
+      .filter((e) => e.episode_number >= 1)
+      .sort((a, b) => a.episode_number - b.episode_number);
+  } catch (e) {}
+  if (state.mode !== mode || !state.current || state.current.id !== showId || state.season !== seasonNumber) return;
+  epSel.innerHTML = '';
+  epSel.disabled = false;
+  state.episodes = eps.length ? eps : [{ episode_number: 1, name: '' }];
+  for (const ep of state.episodes) {
+    const o = document.createElement('option');
+    o.value = String(ep.episode_number);
+    o.textContent = ep.episode_number + (ep.name ? '. ' + ep.name : '');
+    epSel.appendChild(o);
+  }
+  state.episode = 1;
+  epSel.value = '1';
+  updateEpisodeName();
   btnPlay.disabled = false;
 }
 
-async function selectMovie(listItem, scroll) {
+function populateSeasonPicker(m) {
+  if (state.pickerShowId === m.id && state.seasons.length) return;
+  let list = (m.seasons || [])
+    .filter((s) => s.season_number >= 1 && (s.episode_count == null || s.episode_count > 0))
+    .map((s) => s.season_number);
+  if (!list.length && m.number_of_seasons) {
+    list = Array.from({ length: m.number_of_seasons }, (_, i) => i + 1);
+  }
+  if (!list.length) {
+    // List data has no season details yet. Show placeholders until the detail call answers.
+    el('seasonSelect').innerHTML = '<option value="1">Season 1</option>';
+    el('episodeSelect').innerHTML = '<option value="1">1</option>';
+    el('episodeSelect').disabled = true;
+    el('episodeName').textContent = '';
+    return;
+  }
+  state.pickerShowId = m.id;
+  state.seasons = list;
+  const sel = el('seasonSelect');
+  sel.innerHTML = '';
+  for (const n of list) {
+    const o = document.createElement('option');
+    o.value = String(n);
+    o.textContent = 'Season ' + n;
+    sel.appendChild(o);
+  }
+  state.season = list[0];
+  sel.value = String(state.season);
+  loadSeason(m.id, state.season);
+}
+
+async function selectItem(listItem, scroll) {
+  const mode = state.mode;
   setHero(listItem);
   if (scroll) {
     hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
   el('btnPlay').textContent = '▶ Play stream';
   try {
-    const detail = await api('/movie/' + listItem.id + '?language=en-US&append_to_response=keywords');
-    if (state.current && state.current.id === listItem.id) setHero(detail);
+    const path = (mode === 'tv' ? '/tv/' : '/movie/') + listItem.id + '?language=en-US&append_to_response=keywords';
+    const detail = await api(path);
+    if (state.mode === mode && state.current && state.current.id === listItem.id) setHero(detail);
   } catch (e) {
     // Keep the list data if details fail; the poster and title still show.
+    if (mode === 'tv' && state.mode === mode && state.current && state.current.id === listItem.id && !state.episodes.length) {
+      state.pickerShowId = listItem.id;
+      state.seasons = [1];
+      state.season = 1;
+      state.episodes = [{ episode_number: 1, name: '' }];
+      state.episode = 1;
+      el('seasonSelect').innerHTML = '<option value="1">Season 1</option>';
+      el('episodeSelect').innerHTML = '<option value="1">1</option>';
+      el('episodeSelect').disabled = false;
+      el('episodeName').textContent = '';
+      btnPlay.disabled = false;
+    }
   }
 }
 
 async function pickRandom() {
+  const mode = state.mode;
+  const noun = mode === 'tv' ? 'series' : 'movies';
   btnPick.disabled = true;
   btnPick.textContent = 'Loading…';
   try {
     const page = Math.floor(Math.random() * 10) + 1;
-    const data = await api('/movie/popular?language=en-US&page=' + page);
+    const path = (mode === 'tv' ? '/tv/popular' : '/movie/popular') + '?language=en-US&page=' + page;
+    const data = await api(path);
     const list = (data.results || []).filter((m) => m.poster_path && m.backdrop_path);
-    if (!list.length) throw new Error('No movies found.');
+    if (!list.length) throw new Error('No ' + noun + ' found.');
     const m = list[Math.floor(Math.random() * list.length)];
-    await selectMovie(m, true);
-    toast('Picked ' + m.title, 'ok');
+    if (state.mode !== mode) return;
+    await selectItem(m, true);
+    toast('Picked ' + titleOf(m), 'ok');
   } catch (e) {
     toast(e.message, 'err');
   } finally {
     btnPick.disabled = false;
-    btnPick.textContent = 'Pick a random movie';
+    btnPick.textContent = 'Pick a random ' + (state.mode === 'tv' ? 'series' : 'movie');
   }
 }
 
 async function playStream() {
   const m = state.current;
   if (!m) return;
+  const tv = state.mode === 'tv';
+  const season = state.season || 1;
+  const episode = state.episode || 1;
   btnPlay.disabled = true;
   btnPlay.innerHTML = '<span class="spinner"></span> Resolving…';
   try {
     const base = await getResolverBase();
     const qs = new URLSearchParams({
       tmdb_id: String(m.id),
-      title: m.title || '',
-      year: (m.release_date || '').slice(0, 4),
-      type: 'movie',
+      title: titleOf(m),
+      year: dateOf(m).slice(0, 4),
+      type: tv ? 'tv' : 'movie',
     });
+    if (tv) {
+      qs.set('season', String(season));
+      qs.set('episode', String(episode));
+    }
     const res = await fetch(base + '/resolve/lookmovie?' + qs.toString());
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.detail || 'The resolver returned HTTP ' + res.status + '.');
@@ -715,7 +890,12 @@ async function playStream() {
       throw new Error('The resolver returned no stream URLs.');
     }
     const best = data.playable_urls.slice().sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0))[0];
-    attachStream(m, best, base);
+    const epName = (state.episodes.find((ep) => ep.episode_number === episode) || {}).name || '';
+    attachStream(m, best, base, tv ? {
+      season: data.season || season,
+      episode: data.episode || episode,
+      title: data.episode_title || epName,
+    } : null);
   } catch (e) {
     el('playerCard').classList.add('hidden');
     toast('No stream: ' + e.message, 'err');
@@ -724,11 +904,16 @@ async function playStream() {
   }
 }
 
-function attachStream(movie, stream, base = '') {
+function attachStream(movie, stream, base = '', episodeInfo = null) {
   const card = el('playerCard');
   const video = el('videoPlayer');
   card.classList.remove('hidden');
-  el('playerTitle').textContent = movie.title;
+  let label = titleOf(movie);
+  if (episodeInfo) {
+    label += ' — S' + episodeInfo.season + 'E' + episodeInfo.episode;
+    if (episodeInfo.title) label += ' · ' + episodeInfo.title;
+  }
+  el('playerTitle').textContent = label;
   el('playerFoot').innerHTML = '';
   // The resolver proxies the stream, so the browser only talks to the resolver.
   const src = stream.proxy_url ? base + stream.proxy_url : stream.url;
@@ -774,6 +959,54 @@ function attachStream(movie, stream, base = '') {
   }
 }
 
+function setMode(mode) {
+  if (state.mode === mode) return;
+  state.mode = mode;
+  state.movies = [];
+  state.page = 1;
+  state.current = null;
+  state.pickerShowId = null;
+  state.seasons = [];
+  state.episodes = [];
+  state.season = 1;
+  state.episode = 1;
+  loadToken++;
+  state.loading = false;
+  el('playerCard').classList.add('hidden');
+  el('episodePicker').classList.add('hidden');
+  el('episodeName').textContent = '';
+  el('episodeSelect').disabled = false;
+  if (state.hls) { state.hls.destroy(); state.hls = null; }
+  const tv = mode === 'tv';
+  tabMovie.classList.toggle('active', !tv);
+  tabTv.classList.toggle('active', tv);
+  tabMovie.setAttribute('aria-selected', String(!tv));
+  tabTv.setAttribute('aria-selected', String(tv));
+  btnPick.textContent = tv ? 'Pick a random series' : 'Pick a random movie';
+  el('btnAnother').textContent = tv ? 'Another series' : 'Another movie';
+  el('gridTitle').textContent = tv ? 'Popular series' : 'Popular movies';
+  el('heroTitle').textContent = tv ? 'Loading series…' : 'Loading movies…';
+  el('heroOverview').textContent = tv
+    ? 'The page is fetching popular series from TMDB.'
+    : 'The page is fetching popular movies from TMDB.';
+  el('heroFacts').innerHTML = '';
+  el('heroTags').innerHTML = '';
+  el('heroBg').style.backgroundImage = 'none';
+  el('heroPoster').innerHTML = '<div class="skel" style="width:100%;height:100%;border-radius:0;"></div>';
+  btnPlay.disabled = true;
+  btnPlay.textContent = '▶ Play stream';
+  loadPage(1);
+}
+
+tabMovie.addEventListener('click', () => setMode('movie'));
+tabTv.addEventListener('click', () => setMode('tv'));
+el('seasonSelect').addEventListener('change', (e) => {
+  if (state.current && state.mode === 'tv') loadSeason(state.current.id, parseInt(e.target.value, 10) || 1);
+});
+el('episodeSelect').addEventListener('change', (e) => {
+  state.episode = parseInt(e.target.value, 10) || 1;
+  updateEpisodeName();
+});
 btnPick.addEventListener('click', pickRandom);
 el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', playStream);

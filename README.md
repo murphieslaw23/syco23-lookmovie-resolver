@@ -1,13 +1,16 @@
 # syco23-lookmovie-resolver
-SYCO23 random movie stream frontend and LookMovie HLS resolver backend
+SYCO23 random movie and series stream frontend and LookMovie HLS resolver backend
 
 ## Two parts
 
-- `public/index.html` — the movie page. Vercel serves it and the `/api` function.
+- `public/index.html` — the movie and series page (Movies/Series switch, season
+  and episode pickers). Vercel serves it and the `/api` function.
 - `api/index.py` — the Vercel function. It resolves LookMovie streams through the
   current LookMovie API (`lmscript.xyz`) and proxies the stream with signed
   links. Routes: `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,
   `/api/stream/proxy` (also at `/stream/proxy`).
+  `/api/resolve/lookmovie?tmdb_id=1396&title=Breaking+Bad&year=2008&type=tv&season=1&episode=1`
+  resolves a series episode; `type=movie` (the default) resolves a movie.
 - `syco23-resolver/` — the same resolver as a local FastAPI app (Docker).
 
 ## Playback

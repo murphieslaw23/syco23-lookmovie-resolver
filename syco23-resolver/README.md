@@ -1,8 +1,8 @@
 # SYCO23 — LookMovie Stream Resolver
 
-FastAPI app that turns a movie title (or TMDB ID) into a real LookMovie HLS
-stream URL. It also serves the frontend, so the page and the stream calls share
-one origin.
+FastAPI app that turns a movie title or a series episode (season and episode
+number, or a TMDB ID) into a real LookMovie HLS stream URL. It also serves the
+frontend, so the page and the stream calls share one origin.
 
 ## Why run it at home
 
@@ -34,7 +34,8 @@ playback.
    ```
 
 4. Open <http://localhost:8000> in your browser.
-5. Pick a movie and press **Play stream**.
+5. Pick a movie and press **Play stream**. Or pick a series, choose a season
+   and an episode, and press **Play stream**.
 
 The page comes from `../public` and is mounted read-only into the container, so
 page edits show up after a reload.
@@ -60,10 +61,11 @@ Then open <http://localhost:8000>.
 
 ## Endpoints
 
-- `GET /` — the movie page
+- `GET /` — the movie and series page
 - `GET /health` — health check
 - `GET /api/tmdb/<path>` — TMDB proxy (keeps the API key on this machine)
-- `GET /resolve/lookmovie?title=Fight%20Club&year=1999&tmdb_id=550` — resolve streams
+- `GET /resolve/lookmovie?title=Fight%20Club&year=1999&tmdb_id=550` — resolve movie streams
+- `GET /resolve/lookmovie?title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1` — resolve a series episode
 - `GET /stream/proxy?url=<cdn url>` — stream proxy (see below)
 - `DELETE /cache/clear` — drop cached stream links
 
@@ -112,7 +114,12 @@ It also sends video parts as they arrive, so a big file never sits in memory.
    another one.
 6. Return the HLS stream links of the first result that passes, and its
    subtitles. Try up to three results.
-7. Cache the result for 5 minutes (`CACHE_TTL_SECONDS`).
+7. For a series (`type=tv`), search `lmscript.xyz/v2/shows/search`, open
+   `lmscript.xyz/v2/shows/view?slug=…&expand=episodes`, pick the requested
+   season and episode, then read its streams from
+   `lmscript.xyz/v2/episodes/view?id=…&expand=streams,subtitles`. TMDB supplies
+   the series name, first air year and IMDb ID.
+8. Cache the result for 5 minutes (`CACHE_TTL_SECONDS`).
 
 Stream links are short-lived and tied to the IP that resolved them. If one
 expires, press Play again.
