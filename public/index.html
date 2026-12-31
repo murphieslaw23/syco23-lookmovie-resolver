@@ -829,10 +829,10 @@
   </div>
 </main>
 
-<div class="token-gate hidden" id="tokenGate" role="dialog" aria-modal="true" aria-labelledby="tokenGateTitle">
+<div class="token-gate hidden" id="tokenGate" role="dialog" aria-modal="true" aria-labelledby="tokenGateTitle" aria-describedby="tokenGateDescription">
   <form class="token-card" id="tokenForm">
     <h2 id="tokenGateTitle" data-i18n="tokenTitle">Access token</h2>
-    <p data-i18n="tokenText">Enter the shared access token to play streams and subtitles. This browser remembers it.</p>
+    <p id="tokenGateDescription" data-i18n="tokenText">Enter the shared access token to play streams and subtitles. This browser remembers it.</p>
     <div class="token-row">
       <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="Access token" aria-label="Access token" data-i18n-placeholder="tokenPlaceholder" data-i18n-aria="tokenAria">
       <button class="btn btn-primary" type="submit" data-i18n="continueBtn">Continue</button>
@@ -1089,6 +1089,28 @@ function showTokenGate(message = '') {
   tokenGate.classList.remove('hidden');
   setTimeout(() => tokenInput.focus(), 30);
 }
+
+// Keep keyboard focus inside the required access dialog while it is open.
+tokenGate.addEventListener('keydown', (event) => {
+  if (tokenGate.classList.contains('hidden')) return;
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    return;
+  }
+  if (event.key !== 'Tab') return;
+  const focusable = Array.from(tokenGate.querySelectorAll('input:not(:disabled), button:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])'))
+    .filter((node) => node.getClientRects().length > 0);
+  if (!focusable.length) { event.preventDefault(); return; }
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
 
 function forgetToken(message = '') {
   state.token = '';
@@ -2301,6 +2323,7 @@ el('tokenForm').addEventListener('submit', (e) => {
   try { localStorage.setItem(storageKey('access-token'), value); } catch (e) {}
   tokenGate.classList.add('hidden');
   tokenError.textContent = '';
+  btnPlay.focus();
 });
 searchForm.addEventListener('submit', runSearch);
 searchInput.addEventListener('search', () => {
