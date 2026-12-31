@@ -74,4 +74,4 @@
 - TMDB configuration: all eight movie/series endpoint paths present; discovery paths inherit the active locale from the shared `api()` helper.
 - Concurrency, stale-response guards, per-rail retry, `aria-busy`, region/heading relationships and mobile hero override: source-level checks passed.
 - Browser-rendered responsive QA and real TMDB interaction QA: **not run**. The connected Browser context returned an originating-context error; the frontend testing workflow prohibits switching to a Playwright fallback without explicit permission.
-- Deployment: no deployment initiated by this change. A review PR is opened separately; do not merge without approval.
+- Deployment: GitHub's Vercel integration automatically created a preview deployment for the PR. The first attempt failed on the inherited `includeFiles` array schema; after changing it to a string glob, commit `1042ffad740020b6365272d641bfe9a7b486efc4` reached **READY** and GitHub reported Vercel status **success**. No production promotion was initiated; PR remains open pending review.
