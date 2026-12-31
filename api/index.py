@@ -744,47 +744,6 @@ async def health() -> Any:
     }
 
 
-@app.get("/api/diag-proxy")
-async def diag_proxy(request: Request, token: str = Query("")) -> Any:
-    _require_token(request, token)
-
-    async def probe(client: httpx.AsyncClient, url: str, params: Optional[Dict[str, Any]] = None, headers: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
-        started = time.monotonic()
-        try:
-            resp = await client.get(url, params=params, headers=headers)
-        except Exception as exc:
-            return {"error": type(exc).__name__, "ms": int((time.monotonic() - started) * 1000)}
-        result: Dict[str, Any] = {
-            "status": resp.status_code,
-            "server": resp.headers.get("server", ""),
-            "content_type": resp.headers.get("content-type", ""),
-            "ms": int((time.monotonic() - started) * 1000),
-        }
-        if "json" in result["content_type"]:
-            try:
-                data = resp.json()
-                result["ip"] = data.get("ip") if isinstance(data, dict) else None
-            except Exception:
-                pass
-        else:
-            result["body"] = resp.text[:300]
-        return result
-
-    ip_url = "https://api.ipify.org?format=json"
-    search_params = {"q": "Fight Club", "perPage": 20}
-    view_params = {"slug": "0137523-fight-club-1999", "expand": "streams,subtitles"}
-    out: Dict[str, Any] = {}
-    async with httpx.AsyncClient(follow_redirects=True, timeout=15) as direct:
-        out["direct_ip"] = await probe(direct, ip_url)
-        out["direct_lm_search"] = await probe(direct, LOOKMOVIE_API + "/v2/movies/search", search_params, _lm_headers())
-        out["direct_lm_view"] = await probe(direct, LOOKMOVIE_API + "/v2/movies/view", view_params, _lm_headers())
-    async with _lm_client(15) as proxied:
-        out["proxy_ip"] = await probe(proxied, ip_url)
-        out["proxy_lm_search"] = await probe(proxied, LOOKMOVIE_API + "/v2/movies/search", search_params, _lm_headers())
-        out["proxy_lm_view"] = await probe(proxied, LOOKMOVIE_API + "/v2/movies/view", view_params, _lm_headers())
-    return out
-
-
 @app.get("/api/tmdb/{path:path}")
 async def tmdb_proxy(path: str, request: Request) -> Any:
     """Forward TMDB requests so the browser never sees the API key."""
