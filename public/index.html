@@ -268,6 +268,15 @@
   }
   .autoplay input { accent-color: var(--accent); width: 14px; height: 14px; cursor: pointer; margin: 0; }
   .btn-next { padding: 7px 12px; font-size: 12px; }
+  .subtitle-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .select-sm { padding: 5px 8px; font-size: 12px; max-width: 175px; }
   .pill {
     font-size: 11px;
     font-weight: 700;
@@ -280,6 +289,13 @@
     border: 1px solid rgba(255,122,69,0.3);
   }
   video { width: 100%; max-height: 62vh; background: #000; display: block; }
+  video::cue {
+    font-family: inherit;
+    font-size: clamp(16px, 2.4vw, 26px);
+    line-height: 1.35;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.68);
+  }
   .player-foot {
     padding: 12px 16px;
     font-size: 12px;
@@ -492,6 +508,10 @@
       <div class="player-head">
         <span class="player-title" id="playerTitle">Stream</span>
         <div class="player-actions">
+          <label class="subtitle-pick hidden" id="subtitleWrap" title="Choose subtitles">
+            <span>Subtitles</span>
+            <select id="subtitleSelect" class="select select-sm" aria-label="Subtitles"></select>
+          </label>
           <label class="autoplay hidden" id="autoplayWrap" title="Start the next episode when this one ends">
             <input id="chkAutoplay" type="checkbox">
             <span>Autoplay next</span>
@@ -535,7 +555,7 @@ const IMG = 'https://image.tmdb.org/t/p/';
 const state = {
   mode: 'movie', movies: [], page: 1, current: null, hls: null, loading: false, total: 0,
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
-  autoplayNext: false,
+  autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
 };
 try { state.autoplayNext = localStorage.getItem('syco23:autoplay-next') === '1'; } catch (e) {}
 let loadToken = 0;
@@ -552,6 +572,8 @@ const tabTv = el('tabTv');
 const btnNextEp = el('btnNextEp');
 const autoplayWrap = el('autoplayWrap');
 const chkAutoplay = el('chkAutoplay');
+const subtitleWrap = el('subtitleWrap');
+const subtitleSelect = el('subtitleSelect');
 chkAutoplay.checked = state.autoplayNext;
 
 let toastTimer = null;
@@ -716,6 +738,8 @@ function setHero(m) {
   el('btnNextEp').classList.add('hidden');
   el('btnNextEp').disabled = true;
   autoplayWrap.classList.add('hidden');
+  subtitleWrap.classList.add('hidden');
+  clearSubtitleTrack();
   el('playerCard').classList.add('hidden');
 
   const tv = state.mode === 'tv';
@@ -978,13 +1002,15 @@ async function playStream() {
       season: data.season || season,
       episode: data.episode || episode,
       title: data.episode_title || epName,
-    } : null);
+    } : null, data.subtitles || []);
     return true;
   } catch (e) {
     state.playing = null;
     btnNextEp.classList.add('hidden');
     btnNextEp.disabled = true;
     autoplayWrap.classList.add('hidden');
+    subtitleWrap.classList.add('hidden');
+    clearSubtitleTrack();
     el('playerCard').classList.add('hidden');
     toast('No stream: ' + e.message, 'err');
     btnPlay.disabled = false;
@@ -993,7 +1019,112 @@ async function playStream() {
   }
 }
 
-function attachStream(movie, stream, base = '', episodeInfo = null) {
+function validLangCode(code) {
+  return /^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i.test(String(code || '').trim());
+}
+
+function languageName(code) {
+  try {
+    const names = new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' });
+    return names.of(code) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+// LookMovie mixes real language codes and language names as iso_code, and
+// lists some languages twice. Normalize both so each language appears once.
+function normalizeSubtitle(sub) {
+  const lang = String(sub.language || '').trim();
+  const rawCode = String(sub.iso_code || '').trim();
+  const code = validLangCode(rawCode) ? rawCode.toLowerCase() : '';
+  const langIsCode = !lang || (validLangCode(lang) && lang.length <= 3);
+  let label;
+  if (lang && !langIsCode) {
+    label = lang;
+  } else {
+    const name = languageName(code || lang);
+    label = name || (code || lang).toUpperCase() || 'Unknown';
+  }
+  return {
+    language: lang,
+    iso_code: code,
+    url: sub.url || '',
+    proxy_url: sub.proxy_url || '',
+    key: (lang || code || '').toLowerCase(),
+    label,
+  };
+}
+
+function clearSubtitleTrack() {
+  const video = el('videoPlayer');
+  video.querySelectorAll('track[data-added]').forEach((track) => track.remove());
+}
+
+function selectSubtitle(key, base) {
+  state.subtitleChoice = key || '';
+  const sub = state.subtitles.find((item) => item.key === state.subtitleChoice);
+  clearSubtitleTrack();
+  if (!sub) return;
+  const src = sub.proxy_url ? base + sub.proxy_url : (sub.url || '');
+  if (!src) return;
+  const track = document.createElement('track');
+  track.kind = 'subtitles';
+  track.label = sub.label;
+  if (sub.iso_code) track.srclang = sub.iso_code;
+  track.src = src;
+  track.default = true;
+  track.setAttribute('data-added', '1');
+  el('videoPlayer').appendChild(track);
+  if (track.track) track.track.mode = 'showing';
+}
+
+function populateSubtitles(subtitles, base) {
+  clearSubtitleTrack();
+  state.subtitles = [];
+  state.subtitleBase = base;
+  const byKey = new Map();
+  for (const raw of subtitles || []) {
+    if (!raw || !(raw.url || raw.proxy_url)) continue;
+    const sub = normalizeSubtitle(raw);
+    if (!sub.key) continue;
+    const old = byKey.get(sub.key);
+    // Prefer the copy with a real language code (it sets srclang correctly).
+    if (!old || (!old.iso_code && sub.iso_code)) byKey.set(sub.key, sub);
+  }
+  state.subtitles = Array.from(byKey.values());
+  if (!state.subtitles.length) {
+    subtitleWrap.classList.add('hidden');
+    return;
+  }
+  // The browser language goes first, the rest follow by name.
+  const wanted = (navigator.language || '').slice(0, 2).toLowerCase();
+  state.subtitles.sort((a, b) => {
+    const aFirst = (a.iso_code === wanted || a.key === wanted) ? 0 : 1;
+    const bFirst = (b.iso_code === wanted || b.key === wanted) ? 0 : 1;
+    if (aFirst !== bFirst) return aFirst - bFirst;
+    return a.label.localeCompare(b.label);
+  });
+  subtitleSelect.innerHTML = '';
+  const off = document.createElement('option');
+  off.value = '';
+  off.textContent = 'Off';
+  subtitleSelect.appendChild(off);
+  for (const sub of state.subtitles) {
+    const option = document.createElement('option');
+    option.value = sub.key;
+    option.textContent = sub.label;
+    subtitleSelect.appendChild(option);
+  }
+  // Keep the chosen language for the next episode when it is available.
+  const keep = state.subtitles.some((item) => item.key === state.subtitleChoice) ? state.subtitleChoice : '';
+  subtitleSelect.value = keep;
+  state.subtitleChoice = keep;
+  subtitleWrap.classList.remove('hidden');
+  if (keep) selectSubtitle(keep, base);
+}
+
+function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = []) {
   const card = el('playerCard');
   const video = el('videoPlayer');
   card.classList.remove('hidden');
@@ -1029,6 +1160,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null) {
   if (state.hls) { state.hls.destroy(); state.hls = null; }
   video.removeAttribute('src');
   video.load();
+  populateSubtitles(subtitles, base);
 
   if (window.Hls && Hls.isSupported()) {
     state.hls = new Hls({ startLevel: -1 });
@@ -1078,6 +1210,8 @@ function setMode(mode) {
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
   autoplayWrap.classList.add('hidden');
+  subtitleWrap.classList.add('hidden');
+  clearSubtitleTrack();
   el('playerCard').classList.add('hidden');
   el('episodePicker').classList.add('hidden');
   el('episodeName').textContent = '';
@@ -1114,6 +1248,9 @@ el('episodeSelect').addEventListener('change', (e) => {
   updateEpisodeName();
 });
 btnNextEp.addEventListener('click', playNextEpisode);
+subtitleSelect.addEventListener('change', () => {
+  selectSubtitle(subtitleSelect.value, state.subtitleBase || '');
+});
 chkAutoplay.addEventListener('change', () => {
   state.autoplayNext = chkAutoplay.checked;
   try { localStorage.setItem('syco23:autoplay-next', state.autoplayNext ? '1' : '0'); } catch (e) {}

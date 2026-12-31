@@ -4,7 +4,7 @@ SYCO23 random movie and series stream frontend and LookMovie HLS resolver backen
 ## Two parts
 
 - `public/index.html` — the movie and series page (Movies/Series switch, season
-  and episode pickers). Vercel serves it and the `/api` function.
+  and episode pickers, subtitle menu). Vercel serves it and the `/api` function.
 - `api/index.py` — the Vercel function. It resolves LookMovie streams through the
   current LookMovie API (`lmscript.xyz`) and proxies the stream with signed
   links. Routes: `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,

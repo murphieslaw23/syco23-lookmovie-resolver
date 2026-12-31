@@ -98,6 +98,9 @@ only talks to your machine.
 The proxy only fetches hosts that a `/resolve/lookmovie` answer gave it. It
 refuses IP addresses and bare host names, so it cannot reach your local network.
 It also sends video parts as they arrive, so a big file never sits in memory.
+Subtitle files use the same proxy (`subtitles[].proxy_url`), so captions also
+work when the caption host is blocked. The page shows a Subtitles menu in the
+player for every movie and episode that has tracks.
 
 ## What it does
 

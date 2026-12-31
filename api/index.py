@@ -37,7 +37,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("syco23-resolver")
 
-BUILD_ID = "3.2.0"
+BUILD_ID = "3.3.0"
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
@@ -173,15 +173,21 @@ def _stream_payload(
         if v and str(v).startswith(("http://", "https://"))
     }
     ordered = sorted(streams.items(), key=lambda kv: _quality_rank(kv[0]), reverse=True)
-    subtitles = [
-        {
-            "language": sub.get("language") or sub.get("iso_code") or "",
-            "iso_code": sub.get("iso_code") or "",
-            "url": sub.get("url") or "",
-        }
-        for sub in (page.get("subtitles") or [])
-        if isinstance(sub, dict) and sub.get("url")
-    ]
+    subtitles = []
+    for sub in page.get("subtitles") or []:
+        if not isinstance(sub, dict):
+            continue
+        url = str(sub.get("url") or "")
+        if not url.startswith(("http://", "https://")):
+            continue
+        subtitles.append(
+            {
+                "language": sub.get("language") or sub.get("iso_code") or "",
+                "iso_code": sub.get("iso_code") or "",
+                "url": url,
+                "proxy_url": _proxy_path(url),
+            }
+        )
     return ordered, subtitles
 
 

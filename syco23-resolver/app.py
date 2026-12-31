@@ -53,7 +53,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-BUILD_ID = os.getenv("BUILD_ID", "3.2.0")
+BUILD_ID = os.getenv("BUILD_ID", "3.3.0")
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
@@ -241,15 +241,21 @@ def _stream_payload(
         if v and str(v).startswith(("http://", "https://"))
     }
     ordered = sorted(streams.items(), key=lambda kv: _quality_rank(kv[0]), reverse=True)
-    subtitles = [
-        {
-            "language": sub.get("language") or sub.get("iso_code") or "",
-            "iso_code": sub.get("iso_code") or "",
-            "url": sub.get("url") or "",
-        }
-        for sub in (page.get("subtitles") or [])
-        if isinstance(sub, dict) and sub.get("url")
-    ]
+    subtitles = []
+    for sub in page.get("subtitles") or []:
+        if not isinstance(sub, dict):
+            continue
+        url = str(sub.get("url") or "")
+        if not url.startswith(("http://", "https://")):
+            continue
+        subtitles.append(
+            {
+                "language": sub.get("language") or sub.get("iso_code") or "",
+                "iso_code": sub.get("iso_code") or "",
+                "url": url,
+                "proxy_url": _proxy_path(url),
+            }
+        )
     return ordered, subtitles
 
 
@@ -290,6 +296,8 @@ def _remember(result: Dict[str, Any]) -> None:
     """Allow the hosts of a resolve result, so a cached answer still plays."""
     for item in result.get("playable_urls") or []:
         _allow(item.get("url", ""))
+    for sub in result.get("subtitles") or []:
+        _allow(sub.get("url", ""))
 
 
 def _proxy_path(target: str) -> str:
