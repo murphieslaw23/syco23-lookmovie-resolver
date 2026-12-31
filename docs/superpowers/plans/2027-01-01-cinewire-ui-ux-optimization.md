@@ -1,6 +1,6 @@
 # CINEWIRE UI/UX Quality Pass Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Improve the CINEWIRE discovery experience by making rankings faster, localized, accessible, and more reliable while fixing responsive featured-artwork defects.
 
@@ -34,24 +34,24 @@
 **Files:**
 - Modify: `public/index.html`
 
-- [ ] Add regression assertions for concurrent loading and active-locale URL composition; verify they fail against current source.
-- [ ] Replace hard-coded English language query strings in discovery configuration with locale-neutral endpoint paths.
-- [ ] Extract an independently handled rail loader and run the four rail requests concurrently with `Promise.all`.
-- [ ] Preserve the existing request-generation and current-mode stale-response guards.
-- [ ] Add translated retry copy and retry only the failed rail.
-- [ ] Mark rails busy while loading and expose loading/empty/error status updates to assistive technology.
-- [ ] Re-run the regression assertions and inspect all changed source sections.
+- [x] Add regression assertions for concurrent loading and active-locale URL composition; verify they fail against current source.
+- [x] Replace hard-coded English language query strings in discovery configuration with locale-neutral endpoint paths.
+- [x] Extract an independently handled rail loader and run the four rail requests concurrently with `Promise.all`.
+- [x] Preserve the existing request-generation and current-mode stale-response guards.
+- [x] Add translated retry copy and retry only the failed rail.
+- [x] Mark rails busy while loading and expose loading/empty/error status updates to assistive technology.
+- [x] Re-run the regression assertions and inspect all changed source sections.
 
 ### Task 2: Responsive and accessible discovery presentation
 
 **Files:**
 - Modify: `public/index.html`
 
-- [ ] Add a desktop positioning context to the featured poster so its rating badge anchors to the artwork.
-- [ ] Override the legacy <=380px hero rule so it cannot reintroduce poster inset padding.
-- [ ] Give each discovery section a heading ID and each horizontal rail an accessible label and keyboard focus target.
-- [ ] Change the primary paginated section label to distinguish catalogue browsing from the “Most popular” ranking rail.
-- [ ] Re-run responsive and accessibility source assertions.
+- [x] Add a desktop positioning context to the featured poster so its rating badge anchors to the artwork.
+- [x] Override the legacy <=380px hero rule so it cannot reintroduce poster inset padding.
+- [x] Give each discovery section a heading ID and each horizontal rail an accessible label and keyboard focus target.
+- [x] Change the primary paginated section label to distinguish catalogue browsing from the “Most popular” ranking rail.
+- [x] Re-run responsive and accessibility source assertions.
 
 ### Task 3: Verification and handoff
 
@@ -59,8 +59,19 @@
 - Review: `public/index.html`
 - Update: this plan's completion checklist.
 
-- [ ] Run fresh source-level regression checks against the branch contents.
-- [ ] Check duplicate IDs, translation keys, rail endpoint configuration, retry wiring, and stale-request guards.
-- [ ] Review the final diff for unrelated edits and public-brand leakage.
-- [ ] Record that browser-rendered QA remains unverified if the Browser context is unavailable.
-- [ ] Open a reviewable PR; do not merge without a separate approval.
+- [x] Run fresh source-level regression checks against the branch contents.
+- [x] Check duplicate IDs, translation keys, rail endpoint configuration, retry wiring, and stale-request guards.
+- [x] Review the final diff for unrelated edits and public-brand leakage.
+- [x] Record that browser-rendered QA remains unverified if the Browser context is unavailable.
+- [x] Open a reviewable PR; do not merge without a separate approval.
+
+
+## Verification record — 2027-01-01
+
+- Source-level regression contract: 7/7 checks passed on the updated branch after the recorded 0/7 RED baseline.
+- Static HTML ID scan: passed; dynamic `heroRating` template is not part of the parsed static markup and replaces the initial poster children before use.
+- Translation-key check for static markup: passed; 34 unique keys checked, none missing.
+- TMDB configuration: all eight movie/series endpoint paths present; discovery paths inherit the active locale from the shared `api()` helper.
+- Concurrency, stale-response guards, per-rail retry, `aria-busy`, region/heading relationships and mobile hero override: source-level checks passed.
+- Browser-rendered responsive QA and real TMDB interaction QA: **not run**. The connected Browser context returned an originating-context error; the frontend testing workflow prohibits switching to a Playwright fallback without explicit permission.
+- Deployment: no deployment initiated by this change. A review PR is opened separately; do not merge without approval.
