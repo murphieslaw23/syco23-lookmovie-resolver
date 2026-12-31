@@ -621,12 +621,8 @@
     .header-actions > #btnPick,
     .header-actions > #btnWatchlist,
     .header-actions > #btnTop { display: none; }
-    /* Keep source and language controls available on touch layouts. */
-    .header-actions > #sourceSwitch,
-    .header-actions > #langSwitch { display: flex; }
-    .header-actions > #sourceSwitch { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
-    .header-actions > #sourceSwitch .switch-btn { flex: 0 0 auto; }
-    .header-actions > #langSwitch { flex: 0 0 auto; }
+    /* Keep the language control available on touch layouts. */
+    .header-actions > #langSwitch { display: flex; flex: 0 0 auto; }
     .browse { margin-top: .875rem; padding: .75rem; gap: .75rem; }
     .search-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
     .search-box input { width: 100%; min-width: 0; min-height: 2.875rem; font-size: 1rem; }
@@ -711,14 +707,6 @@
     <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
   </a>
   <div class="header-actions">
-    <div class="switch source-switch" id="sourceSwitch" role="group" data-i18n-aria="sourceAria">
-      <button id="srcLookmovie" class="switch-btn active" type="button" aria-pressed="true" data-source="lookmovie">LookMovie</button>
-      <button id="srcSkonflix" class="switch-btn" type="button" aria-pressed="false" data-source="skonflix">Skonflix</button>
-      <button id="srcSto" class="switch-btn" type="button" aria-pressed="false" data-source="sto">s.to</button>
-      <button id="srcWatchluna" class="switch-btn" type="button" aria-pressed="false" data-source="watchluna">WatchLuna</button>
-      <button id="srcKoddo" class="switch-btn" type="button" aria-pressed="false" data-source="koddo">Koddo</button>
-      <button id="srcStreamxtv" class="switch-btn" type="button" aria-pressed="false" data-source="streamxtv" title="StreamXTV — English source with movies and series" data-i18n-title="streamxtvTitle">StreamXTV</button>
-    </div>
     <div class="switch" role="group" data-i18n-aria="modeAria">
       <button id="tabMovie" class="switch-btn active" type="button" aria-pressed="true"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span data-i18n="movies">Movies</span></button>
       <button id="tabTv" class="switch-btn" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span data-i18n="series">Series</span></button>
@@ -958,6 +946,8 @@ const STRINGS = {
   tokenRejected: ['That token was not accepted. Enter it again.', 'Dieses Token wurde nicht akzeptiert. Gib es erneut ein.'],
   resolverHttp: ['The resolver returned HTTP {status}.', 'Der Resolver antwortete mit HTTP {status}.'],
   resolverNoUrls: ['The resolver returned no stream URLs.', 'Der Resolver hat keine Stream-URLs geliefert.'],
+  fallbackTrying: ['Playback failed. Trying the next available stream…', 'Wiedergabe fehlgeschlagen. Der nächste verfügbare Stream wird versucht…'],
+  fallbackExhausted: ['All available streams failed to start. Try again later.', 'Alle verfügbaren Streams sind fehlgeschlagen. Versuche es später erneut.'],
   tmdbFailed: ['TMDB request failed (HTTP {status}).', 'TMDB-Anfrage fehlgeschlagen (HTTP {status}).'],
   fileTitle: ['Add a TMDB key to load movies', 'TMDB-Schlüssel eintragen, um Filme zu laden'],
   fileOverview: ['Set LOCAL_TMDB_API_KEY in this file when you open it from disk.', 'Setze LOCAL_TMDB_API_KEY in dieser Datei, wenn du sie von der Festplatte öffnest.'],
@@ -1022,14 +1012,15 @@ const state = {
   view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
-  authRequired: false, token: '', source: 'lookmovie', playedSource: 'lookmovie', lang: 'en', watchlist: [],
+  authRequired: false, token: '', playedSource: 'lookmovie', lang: 'en', watchlist: [],
+  streamCandidates: [], activeStreamIndex: -1, failedStreamIndexes: new Set(), streamContext: null,
+  streamSession: 0, fallbackInProgress: false, hlsRecoveryCount: 0, preloadVideo: null, preloadHls: null,
+  preparedCandidateIndex: -1,
 };
 state.autoplayNext = readPreference('autoplay-next') === '1';
 state.token = readPreference('access-token') || '';
-state.source = readPreference('source') || 'lookmovie';
 state.lang = readPreference('lang') === 'de' ? 'de' : 'en';
 try { state.watchlist = JSON.parse(readPreference('watchlist') || '[]'); if (!Array.isArray(state.watchlist)) state.watchlist = []; } catch (e) { state.watchlist = []; }
-if (!SOURCE_LABELS[state.source]) state.source = 'lookmovie';
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -1065,7 +1056,6 @@ const searchInput = el('searchInput');
 const genreRow = el('genreRow');
 const langEn = el('langEn');
 const langDe = el('langDe');
-const sourceSwitch = el('sourceSwitch');
 chkAutoplay.checked = state.autoplayNext;
 
 function t(key, vars) {
@@ -1330,7 +1320,6 @@ function openWatchlist() {
     state.query = '';
     state.genreId = null;
     state.genreName = '';
-    if (state.mode === 'movie' && state.source === 'sto') setSource('lookmovie');
     updateWatchlistControl();
     updateBrowseControls();
     renderGenreChips();
@@ -1814,6 +1803,12 @@ function setPlayIdle() {
 function hidePlayer() {
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
+  clearStreamPreloader();
+  state.streamSession += 1;
+  state.streamCandidates = [];
+  state.activeStreamIndex = -1;
+  state.streamContext = null;
+  state.failedStreamIndexes = new Set();
   autoplayWrap.classList.add('hidden');
   subtitleWrap.classList.add('hidden');
   clearSubtitleTrack();
@@ -1827,7 +1822,6 @@ async function playStream() {
   const tv = state.currentType === 'tv';
   const season = state.season || 1;
   const episode = state.episode || 1;
-  const source = SOURCE_LABELS[state.source] ? state.source : 'lookmovie';
   state.resolving = true;
   btnPlay.disabled = true;
   btnPlay.innerHTML = '<span class="spinner"></span> ' + t('resolving');
@@ -1845,39 +1839,68 @@ async function playStream() {
       qs.set('episode', String(episode));
     }
     if (state.token) qs.set('token', state.token);
-    const res = await fetch(base + '/resolve/' + source + '?' + qs.toString());
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 401) {
-      hidePlayer();
-      state.resolving = false;
-      setPlayIdle();
-      forgetToken(t('tokenRejected'));
-      return false;
-    }
-    if (!res.ok) throw new Error(data.detail || t('resolverHttp', { status: res.status }));
-    if (data.status !== 'success' || !Array.isArray(data.playable_urls) || !data.playable_urls.length) {
-      throw new Error(t('resolverNoUrls'));
-    }
-    const best = data.playable_urls.slice().sort((a, b) => {
-      const byQuality = (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0);
-      if (byQuality) return byQuality;
-      const aHls = String(a.type || '').toLowerCase() === 'hls' ? 1 : 0;
-      const bHls = String(b.type || '').toLowerCase() === 'hls' ? 1 : 0;
-      return bHls - aHls;
-    })[0];
+
+    // Query all language-compatible providers concurrently. The language
+    // preference is a tie-breaker; actual stream quality always wins.
+    const preferred = state.lang === 'de'
+      ? ['sto', 'koddo', 'lookmovie', 'skonflix', 'watchluna', 'streamxtv']
+      : ['lookmovie', 'skonflix', 'streamxtv', 'watchluna', 'koddo'];
+    const sources = tv ? preferred : preferred.filter((source) => source !== 'sto');
+    const resolved = await Promise.all(sources.map(async (source, sourceIndex) => {
+      try {
+        const res = await fetch(base + '/resolve/' + source + '?' + qs.toString());
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401) throw Object.assign(new Error(t('tokenRejected')), { auth: true });
+        if (!res.ok || data.status !== 'success' || !Array.isArray(data.playable_urls)) return [];
+        return data.playable_urls.map((stream) => ({ stream, source, sourceIndex, data }));
+      } catch (error) {
+        if (error && error.auth) throw error;
+        return [];
+      }
+    }));
+    const candidates = resolved.flat();
+    if (!candidates.length) throw new Error(t('resolverNoUrls'));
+
+    const qualityScore = (value) => {
+      const label = String(value || '').toLowerCase();
+      if (/4k|2160/.test(label)) return 2160;
+      const match = label.match(/(\d{3,4})\s*p?/);
+      return match ? Number(match[1]) : (/hd/.test(label) ? 720 : 0);
+    };
+    candidates.sort((a, b) => {
+      const quality = qualityScore(b.stream.quality) - qualityScore(a.stream.quality);
+      if (quality) return quality;
+      const hls = Number(String(b.stream.type || '').toLowerCase() === 'hls') - Number(String(a.stream.type || '').toLowerCase() === 'hls');
+      return hls || a.sourceIndex - b.sourceIndex;
+    });
+
+    // Keep the full ordered ladder: the first item is the best available
+    // stream, and the next entries are retained as upgrade/fallback candidates.
+    state.streamCandidates = candidates;
+    state.activeStreamIndex = 0;
+    state.failedStreamIndexes = new Set();
+    const chosen = candidates[0];
+    const best = chosen.stream;
+    const data = chosen.data;
     const epName = (state.episodes.find((ep) => ep.episode_number === episode) || {}).name || '';
-    state.playedSource = source;
-    state.resolving = false;
-    attachStream(m, best, base, tv ? {
+    const episodeInfo = tv ? {
       season: data.season || season,
       episode: data.episode || episode,
       title: epName || data.episode_title || '',
-    } : null, data.subtitles || []);
+    } : null;
+    state.streamContext = { movie: m, base, episodeInfo, subtitles: data.subtitles || [] };
+    state.resolving = false;
+    attachStream(m, best, base, episodeInfo, data.subtitles || [], 0);
     return true;
   } catch (e) {
     state.resolving = false;
     state.playing = null;
     hidePlayer();
+    if (e && e.auth) {
+      forgetToken(t('tokenRejected'));
+      setPlayIdle();
+      return false;
+    }
     toast(t('noStream', { msg: e.message }), 'err');
     setPlayIdle();
     return false;
@@ -1990,14 +2013,78 @@ function populateSubtitles(subtitles, base) {
   if (keep) selectSubtitle(keep, base);
 }
 
-function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = []) {
+function clearStreamPreloader() {
+  if (state.preloadHls) { state.preloadHls.destroy(); state.preloadHls = null; }
+  if (state.preloadVideo) { const video = state.preloadVideo; state.preloadVideo = null; video.pause(); video.removeAttribute('src'); video.load(); video.remove(); }
+  state.preparedCandidateIndex = -1;
+}
+
+function streamUrlFor(stream, base) {
+  if (stream.proxy_url) return base + stream.proxy_url + (state.token ? '&token=' + encodeURIComponent(state.token) : '');
+  return stream.url;
+}
+
+function prepareNextStreamCandidate() {
+  clearStreamPreloader();
+  const nextIndex = state.streamCandidates.findIndex((candidate, index) => index > state.activeStreamIndex && !state.failedStreamIndexes.has(index));
+  if (nextIndex < 0 || !state.streamContext) return;
+  const candidate = state.streamCandidates[nextIndex];
+  const src = streamUrlFor(candidate.stream, state.streamContext.base);
+  const video = document.createElement('video');
+  video.muted = true; video.defaultMuted = true; video.playsInline = true; video.preload = 'metadata';
+  video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
+  video.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+  state.preloadVideo = video; document.body.appendChild(video);
+  const markPrepared = () => { if (state.preloadVideo === video) state.preparedCandidateIndex = nextIndex; };
+  const markUnavailable = () => { if (state.preloadVideo !== video) return; state.failedStreamIndexes.add(nextIndex); clearStreamPreloader(); };
+  video.addEventListener('loadedmetadata', markPrepared, { once: true });
+  video.addEventListener('error', markUnavailable, { once: true });
+  const streamType = String(candidate.stream.type || '').toLowerCase();
+  const isHls = streamType === 'hls' || /\.m3u8(?:[?#]|$)/i.test(String(candidate.stream.url || src));
+  if (isHls && window.Hls && Hls.isSupported()) {
+    const warmHls = new Hls({ startLevel: -1, maxBufferLength: 2, maxMaxBufferLength: 4, maxBufferSize: 4 * 1024 * 1024, backBufferLength: 0 });
+    state.preloadHls = warmHls;
+    warmHls.on(Hls.Events.MANIFEST_PARSED, markPrepared);
+    warmHls.on(Hls.Events.ERROR, (event, data) => { if (data.fatal) markUnavailable(); });
+    warmHls.loadSource(src); warmHls.attachMedia(video);
+  } else { video.src = src; video.load(); }
+}
+
+function handleStreamFailure(session, detail) {
+  if (session !== state.streamSession || state.fallbackInProgress) return;
+  state.fallbackInProgress = true;
+  const failedIndex = state.activeStreamIndex;
+  if (failedIndex >= 0) state.failedStreamIndexes.add(failedIndex);
+  clearStreamPreloader();
+  const nextIndex = state.streamCandidates.findIndex((candidate, index) => index > failedIndex && !state.failedStreamIndexes.has(index));
+  if (nextIndex < 0) {
+    state.fallbackInProgress = false;
+    const video = el('videoPlayer'); video.onerror = null; video.pause();
+    if (state.hls) { state.hls.destroy(); state.hls = null; }
+    toast(t('fallbackExhausted'), 'err'); setPlayIdle(); return;
+  }
+  const context = state.streamContext;
+  if (!context) { state.fallbackInProgress = false; toast(t('streamError', { detail: detail || 'unknown' }), 'err'); setPlayIdle(); return; }
+  toast(t('fallbackTrying'));
+  attachStream(context.movie, state.streamCandidates[nextIndex].stream, context.base, context.episodeInfo, context.subtitles, nextIndex);
+  state.fallbackInProgress = false;
+}
+function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = [], candidateIndex = state.activeStreamIndex) {
   const card = el('playerCard');
   const video = el('videoPlayer');
+  clearStreamPreloader();
+  if (state.hls) { state.hls.destroy(); state.hls = null; }
+  video.onerror = null;
+  const session = ++state.streamSession;
+  state.activeStreamIndex = candidateIndex;
+  state.hlsRecoveryCount = 0;
+  const candidate = state.streamCandidates[candidateIndex];
+  if (candidate) state.playedSource = candidate.source;
   card.classList.remove('hidden');
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
   autoplayWrap.classList.add('hidden');
-  el('sourcePill').textContent = SOURCE_LABELS[state.playedSource || state.source] || SOURCE_LABELS.lookmovie;
+  el('sourcePill').textContent = SOURCE_LABELS[state.playedSource] || SOURCE_LABELS.lookmovie;
   // Remember which episode is playing, so the next-episode button can follow it.
   state.playing = episodeInfo ? {
     showId: movie.id,
@@ -2014,8 +2101,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   el('playerTitle').textContent = label;
   el('playerFoot').innerHTML = '';
   // The resolver proxies the stream, so the browser only talks to the resolver.
-  let src = stream.proxy_url ? base + stream.proxy_url : stream.url;
-  if (stream.proxy_url && state.token) src += '&token=' + encodeURIComponent(state.token);
+  const src = streamUrlFor(stream, base);
   const a = document.createElement('a');
   a.href = src;
   a.textContent = t('openStream');
@@ -2028,20 +2114,22 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   );
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-  if (state.hls) { state.hls.destroy(); state.hls = null; }
   video.removeAttribute('src');
   video.load();
+  video.onerror = () => {
+    if (state.hls && state.streamSession === session) return;
+    handleStreamFailure(session, video.error && video.error.message ? video.error.message : 'media error');
+  };
   populateSubtitles(subtitles, base);
 
   const isMp4 = String(stream.type || '').toLowerCase() === 'mp4'
     || (!stream.type && /\.mp4(\?|$)/i.test(String(stream.url || src)));
   if (isMp4) {
     video.src = src;
-    video.play().catch(() => {});
-    toast(t('streamLoaded'), 'ok');
-    setPlayIdle();
-    updateNextButton();
-    return;
+    video.play().then(() => { if (state.streamSession === session) toast(t('streamLoaded'), 'ok'); }).catch((error) => {
+      if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message);
+    });
+    setPlayIdle(); updateNextButton(); prepareNextStreamCandidate(); return;
   }
 
   if (window.Hls && Hls.isSupported()) {
@@ -2049,27 +2137,25 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     state.hls.loadSource(src);
     state.hls.attachMedia(video);
     state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      video.play().catch(() => {});
-      toast(t('streamLoaded'), 'ok');
-      setPlayIdle();
-      updateNextButton();
+      if (state.streamSession !== session) return;
+      video.play().then(() => toast(t('streamLoaded'), 'ok')).catch((error) => {
+        if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message);
+      });
+      setPlayIdle(); updateNextButton();
     });
-    // Small hiccups heal themselves. Only a fatal error stops playback.
+    // Retry one recoverable HLS failure; then fail over to the next candidate.
     state.hls.on(Hls.Events.ERROR, (e, d) => {
-      if (!d.fatal) return;
-      if (d.type === Hls.ErrorTypes.NETWORK_ERROR) { state.hls.startLoad(); return; }
-      if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hls.recoverMediaError(); return; }
-      toast(t('streamError', { detail: d.details || 'unknown' }), 'err');
+      if (!d.fatal || state.streamSession !== session) return;
+      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.NETWORK_ERROR) { state.hlsRecoveryCount += 1; state.hls.startLoad(); return; }
+      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hlsRecoveryCount += 1; state.hls.recoverMediaError(); return; }
+      handleStreamFailure(session, d.details || 'HLS fatal error');
     });
+    prepareNextStreamCandidate();
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = src;
-    video.play().catch(() => {});
-    setPlayIdle();
-    updateNextButton();
-  } else {
-    toast(t('cannotPlay'), 'err');
-    setPlayIdle();
-  }
+    video.play().catch((error) => { if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message); });
+    setPlayIdle(); updateNextButton(); prepareNextStreamCandidate();
+  } else { handleStreamFailure(session, 'unsupported stream format'); }
 }
 
 function setMode(mode) {
@@ -2105,7 +2191,6 @@ function setMode(mode) {
     }
     return;
   }
-  if (mode === 'movie' && state.source === 'sto') setSource('lookmovie');
   updateWatchlistControl();
   state.current = null;
   state.pickerShowId = null;
@@ -2228,19 +2313,6 @@ function clearBrowse() {
   searchInput.focus();
 }
 
-function setSource(src) {
-  if (!SOURCE_LABELS[src]) return;
-  state.source = src;
-  try { localStorage.setItem(storageKey('source'), src); } catch (e) {}
-  sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
-    const on = btn.dataset.source === src;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
-  // s.to has series only: switch the page to Series when it is picked.
-  if (src === 'sto' && state.mode !== 'tv') setMode('tv');
-}
-
 function applyLanguage() {
   document.documentElement.lang = state.lang;
   document.title = t('pageTitle');
@@ -2300,9 +2372,7 @@ tabMovie.addEventListener('click', () => setMode('movie'));
 tabTv.addEventListener('click', () => setMode('tv'));
 langEn.addEventListener('click', () => setLang('en'));
 langDe.addEventListener('click', () => setLang('de'));
-sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
-  btn.addEventListener('click', () => setSource(btn.dataset.source));
-});
+// Stream providers are selected automatically from language and quality.
 el('seasonSelect').addEventListener('change', (e) => {
   if (state.current && state.currentType === 'tv') loadSeason(state.current.id, parseInt(e.target.value, 10) || 1);
 });
@@ -2352,7 +2422,6 @@ el('mobileNavWatchlist').addEventListener('click', openWatchlist);
 updateWatchlistControl();
 el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
-setSource(state.source);
 applyLanguage();
 
 if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
