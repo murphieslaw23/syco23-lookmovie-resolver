@@ -56,7 +56,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-BUILD_ID = os.getenv("BUILD_ID", "3.4.0")
+BUILD_ID = os.getenv("BUILD_ID", "3.5.0")
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))

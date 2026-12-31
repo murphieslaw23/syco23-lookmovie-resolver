@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SYCO23 — Random Movie &amp; Series Stream</title>
-<meta name="description" content="Pick a random movie or series, look at the poster and details, and try to stream it.">
+<title>SYCO23 — Movie &amp; Series Stream</title>
+<meta name="description" content="Search movies and series by title or genre, look at the poster and details, and try to stream it.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='12' fill='%23ffb54d'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -119,6 +119,61 @@
   /* ---------- Layout ---------- */
   main { padding-bottom: 60px; }
   .wrap { width: min(1240px, 100% - 2 * clamp(16px, 4vw, 40px)); margin: 0 auto; }
+
+  /* ---------- Browse ---------- */
+  .browse {
+    margin-top: 18px;
+    margin-bottom: 18px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 14px;
+    display: grid;
+    gap: 12px;
+  }
+  .search-box { display: flex; flex-wrap: wrap; gap: 8px; }
+  .search-box input {
+    flex: 1 1 240px;
+    min-width: 0;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 10px 13px;
+    font: inherit;
+    font-size: 14px;
+  }
+  .search-box input::placeholder { color: var(--muted); }
+  .search-box input:focus {
+    outline: 2px solid rgba(255, 181, 77, 0.45);
+    outline-offset: 1px;
+    border-color: transparent;
+  }
+  .genre-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .genre-chip {
+    flex: 0 0 auto;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: #c9ced6;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+  }
+  .genre-chip:hover:not(.active) { color: var(--text); border-color: #394050; }
+  .genre-chip.active {
+    background: rgba(255, 181, 77, 0.16);
+    border-color: rgba(255, 181, 77, 0.55);
+    color: var(--accent);
+  }
+  .genre-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   /* ---------- Hero ---------- */
   .hero {
@@ -321,6 +376,12 @@
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: clamp(12px, 1.8vw, 20px);
   }
+  .empty-msg {
+    grid-column: 1 / -1;
+    color: var(--muted);
+    font-size: 14px;
+    padding: 18px 0;
+  }
   .card {
     text-align: left;
     background: none;
@@ -484,6 +545,13 @@
     .facts { font-size: 13px; gap: 6px 10px; }
     .btn { padding: 9px 13px; font-size: 12.5px; }
     .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+    .genre-row {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+      scrollbar-color: #394050 transparent;
+    }
     .brand small { display: none; }
   }
   @media (max-width: 520px) {
@@ -500,7 +568,7 @@
 <header>
   <div class="brand">
     <span class="dot"></span>
-    <span>SYCO23<small>RANDOM MOVIE &amp; SERIES STREAM</small></span>
+    <span>SYCO23<small>MOVIE &amp; SERIES STREAM</small></span>
   </div>
   <div class="header-actions">
     <div class="switch" role="tablist" aria-label="Choose movies or series">
@@ -513,6 +581,17 @@
 </header>
 
 <main>
+  <section class="browse wrap" aria-label="Find movies and series">
+    <form class="search-box" id="searchForm" role="search">
+      <input id="searchInput" type="search" placeholder="Search movies by title…" aria-label="Search movies by title" autocomplete="off" spellcheck="false">
+      <button id="btnSearch" class="btn btn-primary" type="submit">Search</button>
+      <button id="btnClear" class="btn btn-ghost hidden" type="button">Clear</button>
+    </form>
+    <div class="genre-row" id="genreRow" role="group" aria-label="Filter by genre">
+      <button class="genre-chip active" type="button">All genres</button>
+    </div>
+  </section>
+
   <section class="hero" id="hero" aria-live="polite">
     <div class="hero-bg" id="heroBg"></div>
     <div class="hero-inner wrap">
@@ -606,6 +685,7 @@ const IMG = 'https://image.tmdb.org/t/p/';
 
 const state = {
   mode: 'movie', movies: [], page: 1, current: null, hls: null, loading: false, total: 0,
+  view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
   authRequired: false, token: '',
@@ -631,6 +711,9 @@ const subtitleSelect = el('subtitleSelect');
 const tokenGate = el('tokenGate');
 const tokenInput = el('tokenInput');
 const tokenError = el('tokenError');
+const searchForm = el('searchForm');
+const searchInput = el('searchInput');
+const genreRow = el('genreRow');
 chkAutoplay.checked = state.autoplayNext;
 
 let toastTimer = null;
@@ -721,13 +804,16 @@ function addCards(movies) {
     const box = document.createElement('div');
     box.className = 'card-poster';
 
-    const img = document.createElement('img');
-    img.src = posterUrl(m.poster_path);
-    img.alt = 'Poster of ' + titleOf(m);
-    img.loading = 'lazy';
-    img.decoding = 'async';
-    img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
-    box.appendChild(img);
+    const imgPath = m.poster_path || m.backdrop_path;
+    if (imgPath) {
+      const img = document.createElement('img');
+      img.src = posterUrl(imgPath);
+      img.alt = 'Poster of ' + titleOf(m);
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
+      box.appendChild(img);
+    }
 
     const r = rating(m);
     if (r) {
@@ -752,25 +838,79 @@ function addCards(movies) {
   gridEl.appendChild(frag);
 }
 
+function pluralNoun(mode = state.mode) {
+  return mode === 'tv' ? 'series' : 'movies';
+}
+
+function viewLabel(view = state.view, query = state.query, genreName = state.genreName) {
+  if (view === 'search') return 'Results for "' + query + '"';
+  if (view === 'genre') return genreName + ' ' + pluralNoun();
+  return state.mode === 'tv' ? 'Popular series' : 'Popular movies';
+}
+
+function moreLabel(more, view = state.view) {
+  if (view === 'search') return more ? 'Load more results' : 'No more results';
+  return more ? 'Load more ' + pluralNoun() : 'No more ' + pluralNoun();
+}
+
+function listPath(page, mode, view, query, genreId) {
+  const kind = mode === 'tv' ? 'tv' : 'movie';
+  if (view === 'search') {
+    return '/search/' + kind + '?query=' + encodeURIComponent(query) + '&language=en-US&page=' + page + '&include_adult=false';
+  }
+  if (view === 'genre') {
+    return '/discover/' + kind + '?with_genres=' + encodeURIComponent(String(genreId)) + '&language=en-US&page=' + page + '&sort_by=popularity.desc';
+  }
+  return '/' + kind + '/popular?language=en-US&page=' + page;
+}
+
+function resetHero(title, overview) {
+  state.current = null;
+  state.playing = null;
+  if (state.hls) { state.hls.destroy(); state.hls = null; }
+  btnNextEp.classList.add('hidden');
+  btnNextEp.disabled = true;
+  autoplayWrap.classList.add('hidden');
+  subtitleWrap.classList.add('hidden');
+  clearSubtitleTrack();
+  el('playerCard').classList.add('hidden');
+  el('episodePicker').classList.add('hidden');
+  el('heroTitle').textContent = title;
+  el('heroOverview').textContent = overview;
+  el('heroFacts').innerHTML = '';
+  el('heroTags').innerHTML = '';
+  el('heroBg').style.backgroundImage = 'none';
+  el('heroPoster').innerHTML = '';
+  btnPlay.disabled = true;
+  btnPlay.textContent = '▶ Play stream';
+}
+
 async function loadPage(page) {
   const first = page === 1;
   if (!first && state.loading) return;
   const token = ++loadToken;
   const mode = state.mode;
-  const noun = mode === 'tv' ? 'series' : 'movies';
+  const view = state.view;
+  const query = state.query;
+  const genreName = state.genreName;
+  const genreId = state.genreId;
+  const noun = pluralNoun(mode);
   state.loading = true;
   if (first) {
+    state.movies = [];
+    state.total = 0;
     gridEl.innerHTML = '';
     skeletons(12);
+    el('gridTitle').textContent = viewLabel(view, query, genreName);
+    el('gridCount').textContent = view === 'search' ? 'Searching…' : 'Loading…';
   } else {
     btnMore.disabled = true;
     btnMore.textContent = 'Loading…';
   }
   try {
-    const path = (mode === 'tv' ? '/tv/popular' : '/movie/popular') + '?language=en-US&page=' + page;
-    const data = await api(path);
-    if (token !== loadToken || state.mode !== mode) return;
-    const list = (data.results || []).filter((m) => m.poster_path);
+    const data = await api(listPath(page, mode, view, query, genreId));
+    if (token !== loadToken) return;
+    const list = data.results || [];
     if (first) gridEl.innerHTML = '';
     addCards(list);
     state.movies = state.movies.concat(list);
@@ -778,25 +918,45 @@ async function loadPage(page) {
     state.total = data.total_results || state.movies.length;
     el('gridCount').textContent = list.length + ' shown · ' + state.movies.length + ' loaded';
     if (first) {
-      const pick = list[Math.floor(Math.random() * list.length)];
-      if (pick) selectItem(pick, false);
+      if (list.length) {
+        const pick = (view === 'search' || view === 'genre')
+          ? list[0]
+          : list[Math.floor(Math.random() * list.length)];
+        selectItem(pick, false);
+      } else {
+        const what = view === 'search' ? ' for "' + query + '"' : (view === 'genre' ? ' in ' + genreName : '');
+        const msg = document.createElement('p');
+        msg.className = 'empty-msg';
+        msg.textContent = 'No ' + noun + ' found' + what + '.';
+        gridEl.appendChild(msg);
+        resetHero('No results', 'No ' + noun + ' found' + what + '. Try another title or genre.');
+      }
     }
-    if (page >= (data.total_pages || 1)) {
+    if (!list.length) {
       btnMore.disabled = true;
-      btnMore.textContent = 'No more ' + noun;
+      btnMore.textContent = 'No results';
+    } else if (page >= (data.total_pages || 1)) {
+      btnMore.disabled = true;
+      btnMore.textContent = moreLabel(false, view);
     } else {
       btnMore.disabled = false;
-      btnMore.textContent = 'Load more ' + noun;
+      btnMore.textContent = moreLabel(true, view);
     }
   } catch (e) {
-    if (token !== loadToken || state.mode !== mode) return;
+    if (token !== loadToken) return;
     if (first) {
       gridEl.innerHTML = '';
       const msg = document.createElement('p');
       msg.style.color = 'var(--muted)';
       msg.style.gridColumn = '1 / -1';
-      msg.textContent = 'Could not load ' + noun + ': ' + e.message;
+      msg.textContent = (view === 'search' ? 'Could not search: ' : 'Could not load ' + noun + ': ') + e.message;
       gridEl.appendChild(msg);
+      resetHero('Could not load results', e.message);
+      btnMore.disabled = true;
+      btnMore.textContent = 'No results';
+    } else {
+      btnMore.disabled = false;
+      btnMore.textContent = moreLabel(true, view);
     }
     toast(e.message, 'err');
   } finally {
@@ -1288,6 +1448,10 @@ function setMode(mode) {
   state.mode = mode;
   state.movies = [];
   state.page = 1;
+  state.view = 'popular';
+  state.query = '';
+  state.genreId = null;
+  state.genreName = '';
   state.current = null;
   state.pickerShowId = null;
   state.seasons = [];
@@ -1325,7 +1489,97 @@ function setMode(mode) {
   el('heroPoster').innerHTML = '<div class="skel" style="width:100%;height:100%;border-radius:0;"></div>';
   btnPlay.disabled = true;
   btnPlay.textContent = '▶ Play stream';
+  searchInput.value = '';
+  updateBrowseControls();
+  renderGenreChips();
+  loadGenres(mode);
   loadPage(1);
+}
+
+function updateBrowseControls() {
+  const tv = state.mode === 'tv';
+  el('btnClear').classList.toggle('hidden', !(state.query || state.genreId));
+  searchInput.placeholder = tv ? 'Search series by title…' : 'Search movies by title…';
+  searchInput.setAttribute('aria-label', tv ? 'Search series by title' : 'Search movies by title');
+}
+
+function renderGenreChips() {
+  genreRow.innerHTML = '';
+  const list = Array.isArray(state.genres[state.mode]) ? state.genres[state.mode] : [];
+  const options = [{ id: null, name: 'All genres' }].concat(list);
+  for (const g of options) {
+    const active = g.id == null ? !state.genreId : state.genreId === g.id;
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'genre-chip' + (active ? ' active' : '');
+    chip.textContent = g.name;
+    chip.setAttribute('aria-pressed', String(active));
+    chip.addEventListener('click', () => setGenre(g.id, g.name));
+    genreRow.appendChild(chip);
+  }
+}
+
+async function loadGenres(mode) {
+  if (Array.isArray(state.genres[mode])) return;
+  try {
+    const kind = mode === 'tv' ? 'tv' : 'movie';
+    const data = await api('/genre/' + kind + '/list?language=en-US');
+    state.genres[mode] = Array.isArray(data.genres) ? data.genres : [];
+  } catch (e) {
+    state.genres[mode] = [];
+  }
+  if (state.mode === mode) renderGenreChips();
+}
+
+function applyView() {
+  state.movies = [];
+  state.page = 1;
+  state.total = 0;
+  loadToken++;
+  state.loading = false;
+  const msg = state.view === 'search'
+    ? 'Searching for "' + state.query + '"…'
+    : state.view === 'genre'
+      ? 'Loading ' + state.genreName + ' ' + pluralNoun() + '…'
+      : 'The page is fetching popular ' + pluralNoun() + ' from TMDB.';
+  resetHero('Loading…', msg);
+  updateBrowseControls();
+  renderGenreChips();
+  loadPage(1);
+}
+
+function runSearch(e) {
+  if (e) e.preventDefault();
+  const q = searchInput.value.trim();
+  if (!q) {
+    toast('Enter a movie or series title.', 'err');
+    searchInput.focus();
+    return;
+  }
+  state.query = q;
+  state.genreId = null;
+  state.genreName = '';
+  state.view = 'search';
+  applyView();
+}
+
+function setGenre(id, name) {
+  state.genreId = id;
+  state.genreName = id ? name : '';
+  state.query = '';
+  state.view = id ? 'genre' : 'popular';
+  searchInput.value = '';
+  applyView();
+}
+
+function clearBrowse() {
+  state.query = '';
+  state.genreId = null;
+  state.genreName = '';
+  state.view = 'popular';
+  searchInput.value = '';
+  applyView();
+  searchInput.focus();
 }
 
 tabMovie.addEventListener('click', () => setMode('movie'));
@@ -1362,6 +1616,11 @@ el('tokenForm').addEventListener('submit', (e) => {
   tokenGate.classList.add('hidden');
   tokenError.textContent = '';
 });
+searchForm.addEventListener('submit', runSearch);
+searchInput.addEventListener('search', () => {
+  if (!searchInput.value.trim() && state.query) clearBrowse();
+});
+el('btnClear').addEventListener('click', clearBrowse);
 btnPick.addEventListener('click', pickRandom);
 el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', playStream);
@@ -1374,6 +1633,9 @@ if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
 } else {
   getResolverBase().then(() => {
     if (state.authRequired && !state.token) showTokenGate();
+    updateBrowseControls();
+    renderGenreChips();
+    loadGenres(state.mode);
     loadPage(1);
   });
 }

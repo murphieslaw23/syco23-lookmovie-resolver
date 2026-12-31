@@ -3,8 +3,9 @@ SYCO23 random movie and series stream frontend and LookMovie HLS resolver backen
 
 ## Two parts
 
-- `public/index.html` — the movie and series page (Movies/Series switch, season
-  and episode pickers, subtitle menu). Vercel serves it and the `/api` function.
+- `public/index.html` — the movie and series page (Movies/Series switch, search
+  box, genre filters, season and episode pickers, subtitle menu). Vercel serves
+  it and the `/api` function.
 - `api/index.py` — the Vercel function. It resolves LookMovie streams through the
   current LookMovie API (`lmscript.xyz`) and proxies the stream with signed
   links. Routes: `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,
@@ -34,6 +35,15 @@ docker compose up --build
 Then open <http://localhost:8000>; the page and the resolver share one origin.
 
 See `syco23-resolver/README.md` for the steps without Docker.
+
+## Browse and search
+
+The page loads popular movies and series from TMDB by default. Use the search
+box to find a title by name, or pick a genre chip to list popular titles in that
+genre. Search and genre results come from TMDB (20 titles per page), and **Load
+more** fetches the next page. Playback still resolves the chosen title through
+LookMovie. Switching between Movies and Series clears the search and genre
+filter for the new mode.
 
 ## Access token
 

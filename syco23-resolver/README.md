@@ -39,8 +39,9 @@ resolver open.
    ```
 
 4. Open <http://localhost:8000> in your browser.
-5. Pick a movie and press **Play stream**. Or pick a series, choose a season
-   and an episode, and press **Play stream**.
+5. Search for a title or pick a genre chip to browse. Pick a movie and press
+   **Play stream**. Or pick a series, choose a season and an episode, and press
+   **Play stream**.
 
 The page comes from `../public` and is mounted read-only into the container, so
 page edits show up after a reload.
