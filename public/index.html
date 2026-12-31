@@ -621,12 +621,8 @@
     .header-actions > #btnPick,
     .header-actions > #btnWatchlist,
     .header-actions > #btnTop { display: none; }
-    /* Keep source and language controls available on touch layouts. */
-    .header-actions > #sourceSwitch,
-    .header-actions > #langSwitch { display: flex; }
-    .header-actions > #sourceSwitch { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
-    .header-actions > #sourceSwitch .switch-btn { flex: 0 0 auto; }
-    .header-actions > #langSwitch { flex: 0 0 auto; }
+    /* Keep the language control available on touch layouts. */
+    .header-actions > #langSwitch { display: flex; flex: 0 0 auto; }
     .browse { margin-top: .875rem; padding: .75rem; gap: .75rem; }
     .search-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; }
     .search-box input { width: 100%; min-width: 0; min-height: 2.875rem; font-size: 1rem; }
@@ -1016,17 +1012,15 @@ const state = {
   view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
-  authRequired: false, token: '', source: 'lookmovie', playedSource: 'lookmovie', lang: 'en', watchlist: [],
+  authRequired: false, token: '', playedSource: 'lookmovie', lang: 'en', watchlist: [],
   streamCandidates: [], activeStreamIndex: -1, failedStreamIndexes: new Set(), streamContext: null,
   streamSession: 0, fallbackInProgress: false, hlsRecoveryCount: 0, preloadVideo: null, preloadHls: null,
   preparedCandidateIndex: -1,
 };
 state.autoplayNext = readPreference('autoplay-next') === '1';
 state.token = readPreference('access-token') || '';
-state.source = readPreference('source') || 'lookmovie';
 state.lang = readPreference('lang') === 'de' ? 'de' : 'en';
 try { state.watchlist = JSON.parse(readPreference('watchlist') || '[]'); if (!Array.isArray(state.watchlist)) state.watchlist = []; } catch (e) { state.watchlist = []; }
-if (!SOURCE_LABELS[state.source]) state.source = 'lookmovie';
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -1062,7 +1056,6 @@ const searchInput = el('searchInput');
 const genreRow = el('genreRow');
 const langEn = el('langEn');
 const langDe = el('langDe');
-const sourceSwitch = null;
 chkAutoplay.checked = state.autoplayNext;
 
 function t(key, vars) {
@@ -1327,7 +1320,6 @@ function openWatchlist() {
     state.query = '';
     state.genreId = null;
     state.genreName = '';
-    if (state.mode === 'movie' && state.source === 'sto') setSource('lookmovie');
     updateWatchlistControl();
     updateBrowseControls();
     renderGenreChips();
@@ -2087,7 +2079,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
   autoplayWrap.classList.add('hidden');
-  el('sourcePill').textContent = SOURCE_LABELS[state.playedSource || state.source] || SOURCE_LABELS.lookmovie;
+  el('sourcePill').textContent = SOURCE_LABELS[state.playedSource] || SOURCE_LABELS.lookmovie;
   // Remember which episode is playing, so the next-episode button can follow it.
   state.playing = episodeInfo ? {
     showId: movie.id,
@@ -2194,7 +2186,6 @@ function setMode(mode) {
     }
     return;
   }
-  if (mode === 'movie' && state.source === 'sto') setSource('lookmovie');
   updateWatchlistControl();
   state.current = null;
   state.pickerShowId = null;
@@ -2317,19 +2308,6 @@ function clearBrowse() {
   searchInput.focus();
 }
 
-function setSource(src) {
-  if (!SOURCE_LABELS[src]) return;
-  state.source = src;
-  try { localStorage.setItem(storageKey('source'), src); } catch (e) {}
-  sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
-    const on = btn.dataset.source === src;
-    btn.classList.toggle('active', on);
-    btn.setAttribute('aria-pressed', String(on));
-  });
-  // s.to has series only: switch the page to Series when it is picked.
-  if (src === 'sto' && state.mode !== 'tv') setMode('tv');
-}
-
 function applyLanguage() {
   document.documentElement.lang = state.lang;
   document.title = t('pageTitle');
@@ -2439,7 +2417,6 @@ el('mobileNavWatchlist').addEventListener('click', openWatchlist);
 updateWatchlistControl();
 el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
-setSource(state.source);
 applyLanguage();
 
 if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
