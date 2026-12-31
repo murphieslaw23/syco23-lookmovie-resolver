@@ -1656,7 +1656,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
 }
 
 function setMode(mode) {
-  if (state.mode === mode) return;
+  if (state.mode === mode && state.view !== 'watchlist') return;
   if (state.view === 'watchlist') state.view = 'popular';
   state.mode = mode;
   state.movies = [];
@@ -1689,6 +1689,7 @@ function setMode(mode) {
   tabTv.classList.toggle('active', tv);
   tabMovie.setAttribute('aria-selected', String(!tv));
   tabTv.setAttribute('aria-selected', String(tv));
+  updateMobileNavigation();
   btnPick.textContent = tv ? 'Pick a random series' : 'Pick a random movie';
   el('btnAnother').textContent = tv ? 'Another series' : 'Another movie';
   setGridTitle(tv ? 'Popular series' : 'Popular movies');
