@@ -720,7 +720,7 @@
       <button id="langDe" class="switch-btn" type="button" aria-pressed="false">GER</button>
     </div>
     <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
-    <button id="btnWatchlist" class="btn btn-ghost watchlist-nav" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span>Watchlist</span><span id="watchlistCount" class="watchlist-count">0</span></button>
+    <button id="btnWatchlist" class="btn btn-ghost watchlist-nav" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span data-i18n="watchlist">Watchlist</span><span id="watchlistCount" class="watchlist-count">0</span></button>
     <button id="btnTop" class="btn btn-ghost" type="button" title="Back to the top" aria-label="Back to the top" data-i18n-title="topTitle" data-i18n-aria="topTitle">↑</button>
   </div>
 </header>
@@ -789,11 +789,11 @@
       <div class="player-foot" id="playerFoot"></div>
     </section>
 
-    <div id="discovery" aria-label="TMDB discovery rankings">
-      <section class="discovery-section" id="discovery-trending"><div class="discovery-heading"><h2>Trending this week</h2><p>Most talked about</p></div><div class="discovery-rail" id="rail-trending"><p class="discovery-status">Loading…</p></div></section>
-      <section class="discovery-section" id="discovery-popular"><div class="discovery-heading"><h2>Most popular</h2><p>TMDB popularity</p></div><div class="discovery-rail" id="rail-popular"><p class="discovery-status">Loading…</p></div></section>
-      <section class="discovery-section" id="discovery-top-rated"><div class="discovery-heading"><h2>Top rated</h2><p>Highest audience scores</p></div><div class="discovery-rail" id="rail-top-rated"><p class="discovery-status">Loading…</p></div></section>
-      <section class="discovery-section" id="discovery-current"><div class="discovery-heading"><h2 id="current-heading">Now playing</h2><p id="current-caption">Currently in cinemas</p></div><div class="discovery-rail" id="rail-current"><p class="discovery-status">Loading…</p></div></section>
+    <div id="discovery" aria-label="TMDB discovery rankings" data-i18n-aria="discoveryAria">
+      <section class="discovery-section" id="discovery-trending"><div class="discovery-heading"><h2 data-i18n="discoveryTrendingTitle">Trending this week</h2><p data-i18n="discoveryTrendingCaption">Most talked about</p></div><div class="discovery-rail" id="rail-trending"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-popular"><div class="discovery-heading"><h2 data-i18n="discoveryPopularTitle">Most popular</h2><p data-i18n="discoveryPopularCaption">TMDB popularity</p></div><div class="discovery-rail" id="rail-popular"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-top-rated"><div class="discovery-heading"><h2 data-i18n="discoveryTopRatedTitle">Top rated</h2><p data-i18n="discoveryTopRatedCaption">Highest audience scores</p></div><div class="discovery-rail" id="rail-top-rated"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
+      <section class="discovery-section" id="discovery-current"><div class="discovery-heading"><h2 id="current-heading">Now playing</h2><p id="current-caption">Currently in cinemas</p></div><div class="discovery-rail" id="rail-current"><p class="discovery-status" data-i18n="loading">Loading…</p></div></section>
     </div>
 
     <div class="section">
@@ -828,10 +828,10 @@
 </div>
 
 
-<nav class="mobile-nav" aria-label="Primary navigation">
-  <button id="mobileNavMovies" type="button" aria-current="page"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span>Movies</span></button>
-  <button id="mobileNavSeries" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span>Series</span></button>
-  <button id="mobileNavWatchlist" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span>Watchlist</span><span id="mobileWatchlistCount" class="watchlist-count">0</span></button>
+<nav class="mobile-nav" aria-label="Primary navigation" data-i18n-aria="primaryNavAria">
+  <button id="mobileNavMovies" type="button" aria-current="page"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span data-i18n="movies">Movies</span></button>
+  <button id="mobileNavSeries" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span data-i18n="series">Series</span></button>
+  <button id="mobileNavWatchlist" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span data-i18n="watchlist">Watchlist</span><span id="mobileWatchlistCount" class="watchlist-count">0</span></button>
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
@@ -947,6 +947,30 @@ const STRINGS = {
   quality: ['Quality', 'Qualität'],
   openStream: ['Stream URL', 'Stream-URL'],
   viaResolver: ['via your resolver', 'über deinen Resolver'],
+  watchlist: ['Watchlist', 'Merkliste'],
+  primaryNavAria: ['Primary navigation', 'Hauptnavigation'],
+  watchlistMovieTitle: ['Your movie watchlist', 'Deine Film-Merkliste'],
+  watchlistSeriesTitle: ['Your series watchlist', 'Deine Serien-Merkliste'],
+  watchlistSavedCount: ['{count} saved', '{count} gespeichert'],
+  watchlistEmpty: ['Your watchlist is empty. Save a movie or series with the bookmark button on a poster.', 'Deine Merkliste ist leer. Speichere einen Film oder eine Serie mit dem Lesezeichen auf einem Poster.'],
+  watchlistAdded: ['Added to watchlist.', 'Zur Merkliste hinzugefügt.'],
+  watchlistRemoved: ['Removed from watchlist.', 'Aus der Merkliste entfernt.'],
+  watchlistSaveError: ['Could not save watchlist in this browser.', 'Die Merkliste konnte in diesem Browser nicht gespeichert werden.'],
+  watchlistAddAria: ['Add {title} to watchlist', '{title} zur Merkliste hinzufügen'],
+  watchlistRemoveAria: ['Remove {title} from watchlist', '{title} von der Merkliste entfernen'],
+  discoveryAria: ['TMDB discovery rankings', 'TMDB-Entdeckungslisten'],
+  discoveryTrendingTitle: ['Trending this week', 'Diese Woche im Trend'],
+  discoveryTrendingCaption: ['Most talked about', 'Meist diskutiert'],
+  discoveryPopularTitle: ['Most popular', 'Am beliebtesten'],
+  discoveryPopularCaption: ['TMDB popularity', 'TMDB-Beliebtheit'],
+  discoveryTopRatedTitle: ['Top rated', 'Bestbewertet'],
+  discoveryTopRatedCaption: ['Highest audience scores', 'Höchste Publikumswertungen'],
+  discoveryNowPlaying: ['Now playing', 'Jetzt im Kino'],
+  discoveryNowPlayingCaption: ['Currently in cinemas', 'Aktuell im Kino'],
+  discoveryCurrentlyOnAir: ['Currently on air', 'Aktuell im TV'],
+  discoveryOnAirCaption: ['Currently airing series', 'Aktuell laufende Serien'],
+  discoveryEmpty: ['No titles available right now.', 'Derzeit sind keine Titel verfügbar.'],
+  discoveryLoadFailed: ['This list could not be loaded.', 'Diese Liste konnte nicht geladen werden.'],
 };
 
 const storageKey = (name) => 'cinewire:' + name;
@@ -1117,12 +1141,15 @@ function skeletons(n) {
 function addCards(movies, target = gridEl) {
   const frag = document.createDocumentFragment();
   for (const m of movies) {
+    const itemTitle = titleOf(m);
+    const saveKey = watchlistKey(m);
+    const saved = state.watchlist.some((item) => watchlistKey(item) === saveKey);
     const wrap = document.createElement('div');
     wrap.className = 'card-wrap';
     const card = document.createElement('button');
     card.className = 'card';
     card.type = 'button';
-    card.setAttribute('aria-label', titleOf(m) + ' (' + year(m) + ')');
+    card.setAttribute('aria-label', itemTitle + ' (' + year(m) + ')');
 
     const box = document.createElement('div');
     box.className = 'card-poster';
@@ -1131,7 +1158,7 @@ function addCards(movies, target = gridEl) {
     if (imgPath) {
       const img = document.createElement('img');
       img.src = posterUrl(imgPath);
-      img.alt = t('posterOf', { title: titleOf(m) });
+      img.alt = t('posterOf', { title: itemTitle });
       img.loading = 'lazy';
       img.decoding = 'async';
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
@@ -1148,7 +1175,7 @@ function addCards(movies, target = gridEl) {
 
     const title = document.createElement('div');
     title.className = 'card-title';
-    title.textContent = titleOf(m);
+    title.textContent = itemTitle;
 
     const sub = document.createElement('div');
     sub.className = 'card-year';
@@ -1159,8 +1186,10 @@ function addCards(movies, target = gridEl) {
     const save = document.createElement('button');
     save.type = 'button';
     save.className = 'card-save';
-    save.setAttribute('aria-label', (isSaved(m) ? 'Remove ' : 'Add ') + titleOf(m) + (isSaved(m) ? ' from watchlist' : ' to watchlist'));
-    save.setAttribute('aria-pressed', String(isSaved(m)));
+    save.dataset.title = itemTitle;
+    save.dataset.watchlistKey = saveKey;
+    save.setAttribute('aria-label', t(saved ? 'watchlistRemoveAria' : 'watchlistAddAria', { title: itemTitle }));
+    save.setAttribute('aria-pressed', String(saved));
     save.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg>';
     save.addEventListener('click', (event) => { event.stopPropagation(); toggleWatchlist(m); });
     wrap.append(card, save);
@@ -1174,7 +1203,7 @@ function watchlistKey(item) { return String(item.media_type || item.type || stat
 function isSaved(item) { return state.watchlist.some(x => watchlistKey(x) === watchlistKey(item)); }
 function persistWatchlist() {
   try { localStorage.setItem(storageKey('watchlist'), JSON.stringify(state.watchlist)); }
-  catch (e) { toast('Could not save watchlist in this browser.', 'err'); }
+  catch (e) { toast(t('watchlistSaveError'), 'err'); }
   updateWatchlistControl();
 }
 function updateWatchlistControl() {
@@ -1193,7 +1222,7 @@ function toggleWatchlist(item) {
   const key = watchlistKey(item);
   if (isSaved(item)) {
     state.watchlist = state.watchlist.filter(x => watchlistKey(x) !== key);
-    toast('Removed from watchlist.', 'ok');
+    toast(t('watchlistRemoved'), 'ok');
   } else {
     const saved = { id: item.id, media_type: item.media_type || state.mode, title: titleOf(item),
       poster_path: item.poster_path || null, backdrop_path: item.backdrop_path || null,
@@ -1201,9 +1230,10 @@ function toggleWatchlist(item) {
       release_date: item.release_date || '', first_air_date: item.first_air_date || '',
       genre_ids: Array.isArray(item.genre_ids) ? item.genre_ids : [] };
     state.watchlist.unshift(saved);
-    toast('Added to watchlist.', 'ok');
+    toast(t('watchlistAdded'), 'ok');
   }
   persistWatchlist();
+  updateCardSaveLabels();
   if (state.view === 'watchlist') renderWatchlist();
   else if (state.movies.length) {
     const top = state.movies.slice(0, 24);
@@ -1213,16 +1243,26 @@ function toggleWatchlist(item) {
     window.scrollTo(0, y);
   }
 }
+function updateCardSaveLabels() {
+  document.querySelectorAll('.card-save').forEach((btn) => {
+    const title = btn.dataset.title;
+    const key = btn.dataset.watchlistKey;
+    if (!title || !key) return;
+    const saved = state.watchlist.some((item) => watchlistKey(item) === key);
+    btn.setAttribute('aria-pressed', String(saved));
+    btn.setAttribute('aria-label', t(saved ? 'watchlistRemoveAria' : 'watchlistAddAria', { title }));
+  });
+}
 function renderWatchlist() {
   state.view = 'watchlist';
   const items = state.watchlist.filter(x => (x.media_type || 'movie') === state.mode);
-  setGridTitle(state.mode === 'tv' ? 'Your series watchlist' : 'Your movie watchlist');
-  el('gridCount').textContent = items.length + ' saved';
+  setGridTitle(t(state.mode === 'tv' ? 'watchlistSeriesTitle' : 'watchlistMovieTitle'));
+  el('gridCount').textContent = t('watchlistSavedCount', { count: items.length });
   gridEl.innerHTML = '';
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'empty-msg';
-    empty.textContent = 'Your watchlist is empty. Save a movie or series with the bookmark button on a poster.';
+    empty.textContent = t('watchlistEmpty');
     gridEl.appendChild(empty);
   } else addCards(items);
   btnMore.classList.add('hidden');
@@ -1235,6 +1275,7 @@ function openWatchlist() {
     state.query = '';
     state.genreId = null;
     state.genreName = '';
+    updateWatchlistControl();
     updateBrowseControls();
     renderGenreChips();
     loadPage(1);
@@ -1317,25 +1358,35 @@ const discoveryConfig = {
     { key: 'current', path: '/tv/on_the_air?language=en-US' },
   ],
 };
+function updateDiscoveryHeadings(mode = state.mode) {
+  const isTv = mode === 'tv';
+  el('current-heading').textContent = t(isTv ? 'discoveryCurrentlyOnAir' : 'discoveryNowPlaying');
+  el('current-caption').textContent = t(isTv ? 'discoveryOnAirCaption' : 'discoveryNowPlayingCaption');
+}
+function setDiscoveryStatus(rail, text) {
+  rail.innerHTML = '';
+  const status = document.createElement('p');
+  status.className = 'discovery-status';
+  status.textContent = text;
+  rail.appendChild(status);
+}
 let discoveryRequest = 0;
 async function loadDiscovery(mode = state.mode) {
   const request = ++discoveryRequest;
-  const isTv = mode === 'tv';
-  el('current-heading').textContent = isTv ? 'Currently on air' : 'Now playing';
-  el('current-caption').textContent = isTv ? 'Currently airing series' : 'Currently in cinemas';
+  updateDiscoveryHeadings(mode);
   for (const item of discoveryConfig[mode]) {
     const rail = el('rail-' + item.key);
-    rail.innerHTML = '<p class="discovery-status">Loading…</p>';
+    setDiscoveryStatus(rail, t('loading'));
     try {
       const data = await api(item.path);
       if (request !== discoveryRequest || state.mode !== mode) return;
       const results = (data.results || []).filter(m => m && m.id && (m.poster_path || m.backdrop_path)).slice(0, 12);
       rail.innerHTML = '';
       if (results.length) addCards(results, rail);
-      else rail.innerHTML = '<p class="discovery-status">No titles available right now.</p>';
+      else setDiscoveryStatus(rail, t('discoveryEmpty'));
     } catch (error) {
       if (request !== discoveryRequest) return;
-      rail.innerHTML = '<p class="discovery-status">This list could not be loaded.</p>';
+      setDiscoveryStatus(rail, t('discoveryLoadFailed'));
     }
   }
 }
@@ -1975,7 +2026,7 @@ function setMode(mode) {
   tabTv.classList.toggle('active', tv);
   tabMovie.setAttribute('aria-selected', String(!tv));
   tabTv.setAttribute('aria-selected', String(tv));
-  updateMobileNavigation();
+  updateWatchlistControl();
   btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
   el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
   setGridTitle(tv ? t('popularSeries') : t('popularMovies'));
@@ -2113,6 +2164,7 @@ function applyLanguage() {
   document.querySelectorAll('[data-i18n-title]').forEach((node) => {
     node.setAttribute('title', t(node.getAttribute('data-i18n-title')));
   });
+  updateCardSaveLabels();
   langEn.classList.toggle('active', state.lang === 'en');
   langDe.classList.toggle('active', state.lang === 'de');
   langEn.setAttribute('aria-pressed', String(state.lang === 'en'));
@@ -2121,6 +2173,7 @@ function applyLanguage() {
   el('btnAnother').textContent = state.mode === 'tv' ? t('anotherSeries') : t('anotherMovie');
   updateBrowseControls();
   renderGenreChips();
+  updateDiscoveryHeadings();
   if (state.resolving) {
     btnPlay.innerHTML = '<span class="spinner"></span> ' + t('resolving');
   } else {
@@ -2129,11 +2182,11 @@ function applyLanguage() {
   if (state.current && state.current.id) {
     renderHeroFacts(state.current);
     if (!state.current.overview) el('heroOverview').textContent = t('noOverview');
-  } else if (!state.loading) {
-    const label = state.view === 'watchlist'
-      ? (state.mode === 'tv' ? 'Your series watchlist' : 'Your movie watchlist')
-      : viewLabel();
-    setGridTitle(label);
+  }
+  if (state.view === 'watchlist') {
+    renderWatchlist();
+  } else if (!state.loading && !(state.current && state.current.id)) {
+    setGridTitle(viewLabel());
     updateMoreButton();
   }
 }
@@ -2148,7 +2201,7 @@ function setLang(lang) {
   state.genres = { movie: null, tv: null };
   loadGenres(state.mode);
   loadDiscovery(state.mode);
-  applyView();
+  if (state.view !== 'watchlist') applyView();
 }
 
 tabMovie.addEventListener('click', () => setMode('movie'));
