@@ -1896,6 +1896,11 @@ async function playStream() {
     state.resolving = false;
     state.playing = null;
     hidePlayer();
+    if (e && e.auth) {
+      forgetToken(t('tokenRejected'));
+      setPlayIdle();
+      return false;
+    }
     toast(t('noStream', { msg: e.message }), 'err');
     setPlayIdle();
     return false;
