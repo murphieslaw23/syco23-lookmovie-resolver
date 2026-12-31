@@ -383,6 +383,13 @@
     font-size: 14px;
     padding: 18px 0;
   }
+  .card-wrap { position: relative; min-width: 0; }
+  .card-wrap .card { width: 100%; }
+  .card-save { position: absolute; z-index: 3; top: 8px; left: 8px; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid rgba(255,255,255,.18); border-radius: 9px; color: #f3ece1; background: rgba(18,18,20,.82); backdrop-filter: blur(8px); cursor: pointer; }
+  .card-save[aria-pressed="true"] { color: #f3e5d2; background: #a94e25; border-color: #c9823c; }
+  .card-save .ui-icon { width: 18px; height: 18px; }
+  .watchlist-nav { display: inline-flex; align-items: center; gap: 7px; }
+  .watchlist-count { min-width: 18px; padding: 1px 5px; border-radius: 10px; background: rgba(193,139,90,.18); color: var(--accent); font-size: 11px; text-align: center; }
   .card {
     text-align: left;
     background: none;
@@ -577,6 +584,7 @@
       <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Series</button>
     </div>
     <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
+    <button id="btnWatchlist" class="btn btn-ghost watchlist-nav" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span>Watchlist</span><span id="watchlistCount" class="watchlist-count">0</span></button>
     <button id="btnTop" class="btn btn-ghost" title="Back to the top">↑</button>
   </div>
 </header>
@@ -707,10 +715,11 @@ const state = {
   view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
-  authRequired: false, token: '',
+  authRequired: false, token: '', watchlist: [],
 };
 state.autoplayNext = readPreference('autoplay-next') === '1';
 state.token = readPreference('access-token') || '';
+try { state.watchlist = JSON.parse(readPreference('watchlist') || '[]'); if (!Array.isArray(state.watchlist)) state.watchlist = []; } catch (e) { state.watchlist = []; }
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -728,6 +737,7 @@ const toastEl = el('toast');
 const btnPick = el('btnPick');
 const btnPlay = el('btnPlay');
 const btnMore = el('btnMore');
+const btnWatchlist = el('btnWatchlist');
 const tabMovie = el('tabMovie');
 const tabTv = el('tabTv');
 const btnNextEp = el('btnNextEp');
@@ -823,6 +833,8 @@ function skeletons(n) {
 function addCards(movies) {
   const frag = document.createDocumentFragment();
   for (const m of movies) {
+    const wrap = document.createElement('div');
+    wrap.className = 'card-wrap';
     const card = document.createElement('button');
     card.className = 'card';
     card.type = 'button';
@@ -860,9 +872,84 @@ function addCards(movies) {
 
     card.append(box, title, sub);
     card.addEventListener('click', () => selectItem(m, true));
-    frag.appendChild(card);
+    const save = document.createElement('button');
+    save.type = 'button';
+    save.className = 'card-save';
+    save.setAttribute('aria-label', (isSaved(m) ? 'Remove ' : 'Add ') + titleOf(m) + (isSaved(m) ? ' from watchlist' : ' to watchlist'));
+    save.setAttribute('aria-pressed', String(isSaved(m)));
+    save.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg>';
+    save.addEventListener('click', (event) => { event.stopPropagation(); toggleWatchlist(m); });
+    wrap.append(card, save);
+    frag.appendChild(wrap);
   }
   gridEl.appendChild(frag);
+}
+
+
+function watchlistKey(item) { return String(item.media_type || item.type || state.mode) + ':' + String(item.id); }
+function isSaved(item) { return state.watchlist.some(x => watchlistKey(x) === watchlistKey(item)); }
+function persistWatchlist() {
+  try { localStorage.setItem(storageKey('watchlist'), JSON.stringify(state.watchlist)); }
+  catch (e) { toast('Could not save watchlist in this browser.', 'err'); }
+  updateWatchlistControl();
+}
+function updateWatchlistControl() {
+  el('watchlistCount').textContent = String(state.watchlist.length);
+  btnWatchlist.setAttribute('aria-pressed', String(state.view === 'watchlist'));
+}
+function toggleWatchlist(item) {
+  const key = watchlistKey(item);
+  if (isSaved(item)) {
+    state.watchlist = state.watchlist.filter(x => watchlistKey(x) !== key);
+    toast('Removed from watchlist.', 'ok');
+  } else {
+    const saved = { id: item.id, media_type: item.media_type || state.mode, title: titleOf(item),
+      poster_path: item.poster_path || null, backdrop_path: item.backdrop_path || null,
+      overview: item.overview || '', vote_average: item.vote_average || 0,
+      release_date: item.release_date || '', first_air_date: item.first_air_date || '',
+      genre_ids: Array.isArray(item.genre_ids) ? item.genre_ids : [] };
+    state.watchlist.unshift(saved);
+    toast('Added to watchlist.', 'ok');
+  }
+  persistWatchlist();
+  if (state.view === 'watchlist') renderWatchlist();
+  else if (state.movies.length) {
+    const top = state.movies.slice(0, 24);
+    const y = window.scrollY;
+    gridEl.innerHTML = '';
+    addCards(top);
+    window.scrollTo(0, y);
+  }
+}
+function renderWatchlist() {
+  state.view = 'watchlist';
+  const items = state.watchlist.filter(x => (x.media_type || 'movie') === state.mode);
+  setGridTitle(state.mode === 'tv' ? 'Your series watchlist' : 'Your movie watchlist');
+  el('gridCount').textContent = items.length + ' saved';
+  gridEl.innerHTML = '';
+  if (!items.length) {
+    const empty = document.createElement('p');
+    empty.className = 'empty-msg';
+    empty.textContent = 'Your watchlist is empty. Save a movie or series with the bookmark button on a poster.';
+    gridEl.appendChild(empty);
+  } else addCards(items);
+  btnMore.classList.add('hidden');
+  updateWatchlistControl();
+}
+function openWatchlist() {
+  if (state.view === 'watchlist') {
+    state.view = 'popular';
+    state.query = '';
+    state.genreId = null;
+    state.genreName = '';
+    updateBrowseControls();
+    renderGenreChips();
+    loadPage(1);
+  } else {
+    loadToken++;
+    state.loading = false;
+    renderWatchlist();
+  }
 }
 
 function pluralNoun(mode = state.mode) {
@@ -1472,6 +1559,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
 
 function setMode(mode) {
   if (state.mode === mode) return;
+  if (state.view === 'watchlist') state.view = 'popular';
   state.mode = mode;
   state.movies = [];
   state.page = 1;
@@ -1652,6 +1740,8 @@ btnPick.addEventListener('click', pickRandom);
 el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', playStream);
 btnMore.addEventListener('click', () => loadPage(state.page + 1));
+btnWatchlist.addEventListener('click', openWatchlist);
+updateWatchlistControl();
 el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
 if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
