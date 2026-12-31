@@ -7,7 +7,7 @@
       "id": "cinewire-brand-identity-sheet-v1",
       "name": "CINEWIRE-brand-identity-sheet-v1.png",
       "type": "image/png",
-      "purpose": "Initial CINEWIRE identity contact sheet: wordmark, app icon, favicon and UI glyph concepts",
+      "purpose": "Initial CINEWIRE identity contact sheet: wordmark, app icon, favicon symbol and UI glyph concepts",
       "source": {
         "provider": "Picsart",
         "model": "gpt-image-2.6-sunburst",
@@ -18,29 +18,46 @@
         "url": "https://gcdn.picsart.com/pipeline-output/3fbf976c-da2e-4bc0-aa19-c98b01e453f0.png",
         "generatedAt": "2026-12-31"
       },
-      "media": {
-        "width": 2048,
-        "height": 2048,
-        "bytes": 2557881,
-        "contentType": "image/png"
+      "reviewInput": {
+        "filename": "IMG_0814.jpeg",
+        "contentType": "image/jpeg",
+        "width": 1536,
+        "height": 1536,
+        "reviewedAt": "2026-12-31"
       },
-      "status": "review_pending",
+      "status": "reviewed_with_notes",
       "qa": {
-        "verdict": "not_reviewed",
-        "reason": "Image bytes were not accessible to the current runtime for visual inspection. Metadata-only checks are not sufficient for approval.",
-        "checks": [
-          "wordmark spelling and legibility",
-          "app icon recognizability at small sizes",
-          "favicon silhouette at 16px and 32px",
-          "UI glyph consistency and semantic clarity",
-          "palette adherence: charcoal, warm ivory, muted copper/amber",
-          "absence of SYCO23 or SYSTEM CORRUPT marks",
-          "transparent/solid background and crop integrity"
+        "verdict": "pass_with_notes",
+        "checks": {
+          "wordmark_spelling_and_legibility": "pass",
+          "app_icon_recognizability": "pass",
+          "symbol_silhouette": "pass",
+          "ui_glyph_consistency": "pass_with_notes",
+          "palette_adherence": "pass",
+          "absence_of_legacy_brand_marks": "pass",
+          "crop_integrity": "pass_with_notes"
+        },
+        "notes": [
+          "The supplied sheet presents a consistent three-slat symbol, warm ivory wordmark, charcoal app tile and six coherent navigation/action glyphs.",
+          "The uploaded review source is a 1536x1536 JPEG, not the original 2048x2048 Picsart PNG; derivatives inherit its raster and compression limits.",
+          "The standalone symbol and six glyphs were cropped with transparent backgrounds; the app tile retains its charcoal rounded-square field.",
+          "Small-size optical QA and frontend rendering checks remain required before production integration."
         ]
       },
-      "derivatives": [],
+      "derivatives": [
+        "cinewire-wordmark.png",
+        "cinewire-symbol.png",
+        "cinewire-app-icon-source-405.png",
+        "icon-discover.png",
+        "icon-cinema.png",
+        "icon-library.png",
+        "icon-search.png",
+        "icon-watchlist.png",
+        "icon-play.png"
+      ],
+      "derivativeBundle": "cinewire-brand-assets-v1.zip",
       "integration": {
-        "status": "blocked_pending_visual_qa",
+        "status": "pending_repository_asset_commit_and_small_size_qa",
         "target": "CINEWIRE frontend public assets"
       }
     }
