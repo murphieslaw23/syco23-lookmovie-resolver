@@ -38,7 +38,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("syco23-resolver")
 
-BUILD_ID = "3.6.0"
+BUILD_ID = "3.6.1"
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
@@ -84,6 +84,19 @@ URI_ATTR_RE = re.compile(r'(URI=")([^"]+)(")')
 
 class ResolverError(Exception):
     """LookMovie could not give us a stream. The message goes to the page."""
+
+
+def _lm_blocked_message() -> str:
+    """Explain an HTTP 403: a configured proxy has its own exit IP."""
+    if LOOKMOVIE_PROXY:
+        return (
+            "LookMovie blocked the proxy exit IP (HTTP 403). "
+            "Use a proxy with an allowed residential IP, or run the local resolver."
+        )
+    return (
+        "LookMovie blocked this server's network (HTTP 403). "
+        "Set LOOKMOVIE_PROXY to an allowed residential proxy, or run the local resolver."
+    )
 
 
 def _norm(text: str) -> str:
@@ -396,10 +409,7 @@ async def _search(
         raise ResolverError("LookMovie did not answer the search request: %s" % exc) from exc
 
     if resp.status_code == 403:
-        raise ResolverError(
-            "LookMovie blocked this server's network (HTTP 403). "
-            "Set LOOKMOVIE_PROXY, or run the local resolver."
-        )
+        raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
         raise ResolverError(
             "LookMovie is having server trouble (HTTP %d). Try again in a moment."
@@ -440,10 +450,7 @@ async def _view(
         raise ResolverError("LookMovie did not answer the title page: %s" % exc) from exc
 
     if resp.status_code == 403:
-        raise ResolverError(
-            "LookMovie blocked this server's network (HTTP 403). "
-            "Set LOOKMOVIE_PROXY, or run the local resolver."
-        )
+        raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
         raise ResolverError(
             "LookMovie is having server trouble (HTTP %d). Try again in a moment."
@@ -479,10 +486,7 @@ async def _episode_view(
         raise ResolverError("LookMovie did not answer the episode page: %s" % exc) from exc
 
     if resp.status_code == 403:
-        raise ResolverError(
-            "LookMovie blocked this server's network (HTTP 403). "
-            "Set LOOKMOVIE_PROXY, or run the local resolver."
-        )
+        raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
         raise ResolverError(
             "LookMovie is having server trouble (HTTP %d). Try again in a moment."

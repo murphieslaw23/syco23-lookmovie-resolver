@@ -141,6 +141,9 @@ expires, press Play again.
 
 ## If playback fails
 
+- **LookMovie blocked the proxy exit IP (HTTP 403).** LookMovie does not allow
+  the proxy exit IP. Use a proxy with an allowed residential IP, or remove
+  `LOOKMOVIE_PROXY` and use a home or office network.
 - **LookMovie blocked this network (HTTP 403).** Your network is blocked. Try a
   phone hotspot or another internet connection, or set `LOOKMOVIE_PROXY`.
 - **LookMovie is having server trouble (HTTP 500/502/503/504).** LookMovie's

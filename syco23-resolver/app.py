@@ -57,7 +57,7 @@ USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 )
-BUILD_ID = os.getenv("BUILD_ID", "3.6.0")
+BUILD_ID = os.getenv("BUILD_ID", "3.6.1")
 # LookMovie sometimes answers HTTP 500/502 for a short time under load. Retry
 # those errors inside a total time budget that fits the request time limit.
 LOOKMOVIE_RETRY_ATTEMPTS = max(1, int(os.getenv("LOOKMOVIE_RETRY_ATTEMPTS", "6")))
@@ -140,6 +140,20 @@ tmdb_cache: TTLCache = TTLCache(maxsize=200, ttl=3600)
 
 class ResolverError(Exception):
     """LookMovie could not give us a stream. The message goes to the page."""
+
+
+def _lm_blocked_message() -> str:
+    """Explain an HTTP 403: a configured proxy has its own exit IP."""
+    if LOOKMOVIE_PROXY:
+        return (
+            "LookMovie blocked the proxy exit IP (HTTP 403). "
+            "Use a proxy with an allowed residential IP, or remove LOOKMOVIE_PROXY "
+            "and use a home or office network."
+        )
+    return (
+        "LookMovie blocked this network (HTTP 403). Use a home or office network, "
+        "or set LOOKMOVIE_PROXY to a proxy that LookMovie allows."
+    )
 
 
 def _lm_headers() -> Dict[str, str]:
@@ -435,10 +449,7 @@ async def _search(
         raise ResolverError("LookMovie did not answer the search request: %s" % exc) from exc
 
     if resp.status_code == 403:
-        raise ResolverError(
-            "LookMovie blocked this network (HTTP 403). Use a home or office network, "
-            "or set LOOKMOVIE_PROXY to a proxy that LookMovie allows."
-        )
+        raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
         raise ResolverError(
             "LookMovie is having server trouble (HTTP %d). Try again in a moment."
@@ -479,10 +490,7 @@ async def _view(
         raise ResolverError("LookMovie did not answer the title page: %s" % exc) from exc
 
     if resp.status_code == 403:
-        raise ResolverError(
-            "LookMovie blocked this network (HTTP 403). Use a home or office network, "
-            "or set LOOKMOVIE_PROXY to a proxy that LookMovie allows."
-        )
+        raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
         raise ResolverError(
             "LookMovie is having server trouble (HTTP %d). Try again in a moment."
@@ -518,10 +526,7 @@ async def _episode_view(
         raise ResolverError("LookMovie did not answer the episode page: %s" % exc) from exc
 
     if resp.status_code == 403:
-        raise ResolverError(
-            "LookMovie blocked this network (HTTP 403). Use a home or office network, "
-            "or set LOOKMOVIE_PROXY to a proxy that LookMovie allows."
-        )
+        raise ResolverError(_lm_blocked_message())
     if resp.status_code >= 500:
         raise ResolverError(
             "LookMovie is having server trouble (HTTP %d). Try again in a moment."

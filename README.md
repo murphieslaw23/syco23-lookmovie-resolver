@@ -23,7 +23,8 @@ deployed backend gets HTTP 403:
 - Set `LOOKMOVIE_PROXY=http://user:pass@host:port` in the Vercel project
   (Settings → Environment Variables) to a proxy with a stable exit IP, then
   redeploy. One proxy is used for the API and for the stream, so the IP stays
-  the same. `socks5://` works too (adds `socksio`).
+  the same. `socks5://` works too (adds `socksio`). If LookMovie blocks the
+  proxy exit IP, use a proxy with an allowed residential IP.
 - Or run the resolver on your own network, where LookMovie answers directly:
 
 ```bash
