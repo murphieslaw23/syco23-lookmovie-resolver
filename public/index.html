@@ -714,6 +714,14 @@ state.token = readPreference('access-token') || '';
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
+
+function setPlayButtonLabel() {
+  btnPlay.innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg>Play stream';
+}
+
+function setGridTitle(label) {
+  el('gridTitle').innerHTML = '<svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>' + label;
+}
 const gridEl = el('grid');
 const hero = el('hero');
 const toastEl = el('toast');
@@ -901,7 +909,7 @@ function resetHero(title, overview) {
   el('heroBg').style.backgroundImage = 'none';
   el('heroPoster').innerHTML = '';
   btnPlay.disabled = true;
-  btnPlay.textContent = '▶ Play stream';
+  setPlayButtonLabel();
 }
 
 async function loadPage(page) {
@@ -920,7 +928,7 @@ async function loadPage(page) {
     state.total = 0;
     gridEl.innerHTML = '';
     skeletons(12);
-    el('gridTitle').textContent = viewLabel(view, query, genreName);
+    setGridTitle(viewLabel(view, query, genreName));
     el('gridCount').textContent = view === 'search' ? 'Searching…' : 'Loading…';
   } else {
     btnMore.disabled = true;
@@ -1255,7 +1263,7 @@ async function playStream() {
       el('playerCard').classList.add('hidden');
       if (state.hls) { state.hls.destroy(); state.hls = null; }
       btnPlay.disabled = false;
-      btnPlay.textContent = '▶ Play stream';
+      setPlayButtonLabel();
       forgetToken('That token was not accepted. Enter it again.');
       return false;
     }
@@ -1281,7 +1289,7 @@ async function playStream() {
     el('playerCard').classList.add('hidden');
     toast('No stream: ' + e.message, 'err');
     btnPlay.disabled = false;
-    btnPlay.textContent = '▶ Play stream';
+    setPlayButtonLabel();
     return false;
   }
 }
@@ -1439,7 +1447,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
       video.play().catch(() => {});
       toast('Stream loaded.', 'ok');
       btnPlay.disabled = false;
-      btnPlay.textContent = '▶ Play stream';
+      setPlayButtonLabel();
       updateNextButton();
     });
     // Small hiccups heal themselves. Only a fatal error stops playback.
@@ -1453,12 +1461,12 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     video.src = src;
     video.play().catch(() => {});
     btnPlay.disabled = false;
-    btnPlay.textContent = '▶ Play stream';
+    setPlayButtonLabel();
     updateNextButton();
   } else {
     toast('This browser cannot play the stream.', 'err');
     btnPlay.disabled = false;
-    btnPlay.textContent = '▶ Play stream';
+    setPlayButtonLabel();
   }
 }
 
@@ -1497,7 +1505,7 @@ function setMode(mode) {
   tabTv.setAttribute('aria-selected', String(tv));
   btnPick.textContent = tv ? 'Pick a random series' : 'Pick a random movie';
   el('btnAnother').textContent = tv ? 'Another series' : 'Another movie';
-  el('gridTitle').textContent = tv ? 'Popular series' : 'Popular movies';
+  setGridTitle(tv ? 'Popular series' : 'Popular movies');
   el('heroTitle').textContent = tv ? 'Loading series…' : 'Loading movies…';
   el('heroOverview').textContent = tv
     ? 'The page is fetching popular series from TMDB.'
@@ -1507,7 +1515,7 @@ function setMode(mode) {
   el('heroBg').style.backgroundImage = 'none';
   el('heroPoster').innerHTML = '<div class="skel" style="width:100%;height:100%;border-radius:0;"></div>';
   btnPlay.disabled = true;
-  btnPlay.textContent = '▶ Play stream';
+  setPlayButtonLabel();
   searchInput.value = '';
   updateBrowseControls();
   renderGenreChips();
