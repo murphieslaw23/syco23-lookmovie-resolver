@@ -1,5 +1,5 @@
-# syco23-lookmovie-resolver
-SYCO23 random movie and series stream frontend and LookMovie HLS resolver backend
+# CINEWIRE
+CINEWIRE movie and series discovery and streaming frontend and LookMovie HLS resolver backend
 
 ## Two parts
 
@@ -72,7 +72,7 @@ not set (the local resolver default), the resolver stays open.
 
 ## Deployment
 
-- The Vercel project `syco23-lookmovie-resolver` is linked to this GitHub
+- The Vercel project currently linked to this GitHub
   repository. A push to `main` deploys `public/index.html` and the FastAPI
   function `api/index.py` (routes under `/api`, plus `/resolve/lookmovie` and
   `/stream/proxy` rewrites).
