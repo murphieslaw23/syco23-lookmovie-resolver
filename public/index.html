@@ -950,6 +950,8 @@ const STRINGS = {
   tokenRejected: ['That token was not accepted. Enter it again.', 'Dieses Token wurde nicht akzeptiert. Gib es erneut ein.'],
   resolverHttp: ['The resolver returned HTTP {status}.', 'Der Resolver antwortete mit HTTP {status}.'],
   resolverNoUrls: ['The resolver returned no stream URLs.', 'Der Resolver hat keine Stream-URLs geliefert.'],
+  fallbackTrying: ['Playback failed. Trying the next available stream…', 'Wiedergabe fehlgeschlagen. Der nächste verfügbare Stream wird versucht…'],
+  fallbackExhausted: ['All available streams failed to start. Try again later.', 'Alle verfügbaren Streams sind fehlgeschlagen. Versuche es später erneut.'],
   tmdbFailed: ['TMDB request failed (HTTP {status}).', 'TMDB-Anfrage fehlgeschlagen (HTTP {status}).'],
   fileTitle: ['Add a TMDB key to load movies', 'TMDB-Schlüssel eintragen, um Filme zu laden'],
   fileOverview: ['Set LOCAL_TMDB_API_KEY in this file when you open it from disk.', 'Setze LOCAL_TMDB_API_KEY in dieser Datei, wenn du sie von der Festplatte öffnest.'],
@@ -1015,6 +1017,9 @@ const state = {
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
   authRequired: false, token: '', source: 'lookmovie', playedSource: 'lookmovie', lang: 'en', watchlist: [],
+  streamCandidates: [], activeStreamIndex: -1, failedStreamIndexes: new Set(), streamContext: null,
+  streamSession: 0, fallbackInProgress: false, hlsRecoveryCount: 0, preloadVideo: null, preloadHls: null,
+  preparedCandidateIndex: -1,
 };
 state.autoplayNext = readPreference('autoplay-next') === '1';
 state.token = readPreference('access-token') || '';
@@ -1806,6 +1811,12 @@ function setPlayIdle() {
 function hidePlayer() {
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
+  clearStreamPreloader();
+  state.streamSession += 1;
+  state.streamCandidates = [];
+  state.activeStreamIndex = -1;
+  state.streamContext = null;
+  state.failedStreamIndexes = new Set();
   autoplayWrap.classList.add('hidden');
   subtitleWrap.classList.add('hidden');
   clearSubtitleTrack();
@@ -1874,17 +1885,20 @@ async function playStream() {
     // Keep the full ordered ladder: the first item is the best available
     // stream, and the next entries are retained as upgrade/fallback candidates.
     state.streamCandidates = candidates;
+    state.activeStreamIndex = 0;
+    state.failedStreamIndexes = new Set();
     const chosen = candidates[0];
     const best = chosen.stream;
     const data = chosen.data;
-    state.playedSource = chosen.source;
     const epName = (state.episodes.find((ep) => ep.episode_number === episode) || {}).name || '';
-    state.resolving = false;
-    attachStream(m, best, base, tv ? {
+    const episodeInfo = tv ? {
       season: data.season || season,
       episode: data.episode || episode,
       title: epName || data.episode_title || '',
-    } : null, data.subtitles || []);
+    } : null;
+    state.streamContext = { movie: m, base, episodeInfo, subtitles: data.subtitles || [] };
+    state.resolving = false;
+    attachStream(m, best, base, episodeInfo, data.subtitles || [], 0);
     return true;
   } catch (e) {
     state.resolving = false;
@@ -2002,9 +2016,74 @@ function populateSubtitles(subtitles, base) {
   if (keep) selectSubtitle(keep, base);
 }
 
-function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = []) {
+function clearStreamPreloader() {
+  if (state.preloadHls) { state.preloadHls.destroy(); state.preloadHls = null; }
+  if (state.preloadVideo) { const video = state.preloadVideo; state.preloadVideo = null; video.pause(); video.removeAttribute('src'); video.load(); video.remove(); }
+  state.preparedCandidateIndex = -1;
+}
+
+function streamUrlFor(stream, base) {
+  if (stream.proxy_url) return base + stream.proxy_url + (state.token ? '&token=' + encodeURIComponent(state.token) : '');
+  return stream.url;
+}
+
+function prepareNextStreamCandidate() {
+  clearStreamPreloader();
+  const nextIndex = state.streamCandidates.findIndex((candidate, index) => index > state.activeStreamIndex && !state.failedStreamIndexes.has(index));
+  if (nextIndex < 0 || !state.streamContext) return;
+  const candidate = state.streamCandidates[nextIndex];
+  const src = streamUrlFor(candidate.stream, state.streamContext.base);
+  const video = document.createElement('video');
+  video.muted = true; video.defaultMuted = true; video.playsInline = true; video.preload = 'auto';
+  video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
+  video.style.cssText = 'position:fixed;left:-10000px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+  state.preloadVideo = video; document.body.appendChild(video);
+  const markPrepared = () => { if (state.preloadVideo === video) state.preparedCandidateIndex = nextIndex; };
+  const markUnavailable = () => { if (state.preloadVideo !== video) return; state.failedStreamIndexes.add(nextIndex); clearStreamPreloader(); };
+  video.addEventListener('loadedmetadata', markPrepared, { once: true });
+  video.addEventListener('error', markUnavailable, { once: true });
+  const streamType = String(candidate.stream.type || '').toLowerCase();
+  const isHls = streamType === 'hls' || /\.m3u8(?:[?#]|$)/i.test(String(candidate.stream.url || src));
+  if (isHls && window.Hls && Hls.isSupported()) {
+    const warmHls = new Hls({ startLevel: -1, maxBufferLength: 2, maxMaxBufferLength: 4, maxBufferSize: 4 * 1024 * 1024, backBufferLength: 0 });
+    state.preloadHls = warmHls;
+    warmHls.on(Hls.Events.MANIFEST_PARSED, markPrepared);
+    warmHls.on(Hls.Events.ERROR, (event, data) => { if (data.fatal) markUnavailable(); });
+    warmHls.loadSource(src); warmHls.attachMedia(video);
+  } else { video.src = src; video.load(); }
+}
+
+function handleStreamFailure(session, detail) {
+  if (session !== state.streamSession || state.fallbackInProgress) return;
+  state.fallbackInProgress = true;
+  const failedIndex = state.activeStreamIndex;
+  if (failedIndex >= 0) state.failedStreamIndexes.add(failedIndex);
+  clearStreamPreloader();
+  const nextIndex = state.streamCandidates.findIndex((candidate, index) => index > failedIndex && !state.failedStreamIndexes.has(index));
+  if (nextIndex < 0) {
+    state.fallbackInProgress = false;
+    const video = el('videoPlayer'); video.onerror = null; video.pause();
+    if (state.hls) { state.hls.destroy(); state.hls = null; }
+    toast(t('fallbackExhausted'), 'err'); setPlayIdle(); return;
+  }
+  const context = state.streamContext;
+  if (!context) { state.fallbackInProgress = false; toast(t('streamError', { detail: detail || 'unknown' }), 'err'); setPlayIdle(); return; }
+  toast(t('fallbackTrying'));
+  attachStream(context.movie, state.streamCandidates[nextIndex].stream, context.base, context.episodeInfo, context.subtitles, nextIndex);
+  state.fallbackInProgress = false;
+}
+function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = [], candidateIndex = state.activeStreamIndex) {
   const card = el('playerCard');
   const video = el('videoPlayer');
+  clearStreamPreloader();
+  if (state.hls) { state.hls.destroy(); state.hls = null; }
+  video.onerror = null;
+  const session = ++state.streamSession;
+  state.activeStreamIndex = candidateIndex;
+  state.hlsRecoveryCount = 0;
+  const candidate = state.streamCandidates[candidateIndex];
+  if (candidate) state.playedSource = candidate.source;
+  video.onerror = () => handleStreamFailure(session, video.error && video.error.message ? video.error.message : 'media error');
   card.classList.remove('hidden');
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
@@ -2026,8 +2105,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   el('playerTitle').textContent = label;
   el('playerFoot').innerHTML = '';
   // The resolver proxies the stream, so the browser only talks to the resolver.
-  let src = stream.proxy_url ? base + stream.proxy_url : stream.url;
-  if (stream.proxy_url && state.token) src += '&token=' + encodeURIComponent(state.token);
+  const src = streamUrlFor(stream, base);
   const a = document.createElement('a');
   a.href = src;
   a.textContent = t('openStream');
@@ -2040,7 +2118,6 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   );
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
-  if (state.hls) { state.hls.destroy(); state.hls = null; }
   video.removeAttribute('src');
   video.load();
   populateSubtitles(subtitles, base);
@@ -2049,11 +2126,10 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     || (!stream.type && /\.mp4(\?|$)/i.test(String(stream.url || src)));
   if (isMp4) {
     video.src = src;
-    video.play().catch(() => {});
-    toast(t('streamLoaded'), 'ok');
-    setPlayIdle();
-    updateNextButton();
-    return;
+    video.play().then(() => { if (state.streamSession === session) toast(t('streamLoaded'), 'ok'); }).catch((error) => {
+      if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message);
+    });
+    setPlayIdle(); updateNextButton(); prepareNextStreamCandidate(); return;
   }
 
   if (window.Hls && Hls.isSupported()) {
@@ -2061,27 +2137,25 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     state.hls.loadSource(src);
     state.hls.attachMedia(video);
     state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
-      video.play().catch(() => {});
-      toast(t('streamLoaded'), 'ok');
-      setPlayIdle();
-      updateNextButton();
+      if (state.streamSession !== session) return;
+      video.play().then(() => toast(t('streamLoaded'), 'ok')).catch((error) => {
+        if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message);
+      });
+      setPlayIdle(); updateNextButton();
     });
-    // Small hiccups heal themselves. Only a fatal error stops playback.
+    // Retry one recoverable HLS failure; then fail over to the next candidate.
     state.hls.on(Hls.Events.ERROR, (e, d) => {
-      if (!d.fatal) return;
-      if (d.type === Hls.ErrorTypes.NETWORK_ERROR) { state.hls.startLoad(); return; }
-      if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hls.recoverMediaError(); return; }
-      toast(t('streamError', { detail: d.details || 'unknown' }), 'err');
+      if (!d.fatal || state.streamSession !== session) return;
+      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.NETWORK_ERROR) { state.hlsRecoveryCount += 1; state.hls.startLoad(); return; }
+      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hlsRecoveryCount += 1; state.hls.recoverMediaError(); return; }
+      handleStreamFailure(session, d.details || 'HLS fatal error');
     });
+    prepareNextStreamCandidate();
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = src;
-    video.play().catch(() => {});
-    setPlayIdle();
-    updateNextButton();
-  } else {
-    toast(t('cannotPlay'), 'err');
-    setPlayIdle();
-  }
+    video.play().catch((error) => { if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message); });
+    setPlayIdle(); updateNextButton(); prepareNextStreamCandidate();
+  } else { handleStreamFailure(session, 'unsupported stream format'); }
 }
 
 function setMode(mode) {
