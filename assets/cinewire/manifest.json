@@ -5,22 +5,12 @@
   "assets": [
     {
       "id": "cinewire-brand-identity-sheet-v1",
-      "name": "CINEWIRE-brand-identity-sheet-v1.png",
-      "type": "image/png",
-      "purpose": "Initial CINEWIRE identity contact sheet: wordmark, app icon, favicon symbol and UI glyph concepts",
+      "name": "IMG_0814.jpeg",
+      "type": "image/jpeg",
+      "purpose": "User-supplied visual identity sheet used for direct review and derivative preparation",
       "source": {
-        "provider": "Picsart",
-        "model": "gpt-image-2.6-sunburst",
-        "jobId": "2a6a9c59-46dc-4809-b192-ffa2cf13c3ec",
-        "picsartDriveUid": "62d90976-0040-48d4-9f71-f9a03d14f28e",
-        "folderUid": "f58fedde-514c-436e-b4a8-15823e18b36d",
-        "folderPath": "CINEWIRE/Brand",
-        "url": "https://gcdn.picsart.com/pipeline-output/3fbf976c-da2e-4bc0-aa19-c98b01e453f0.png",
-        "generatedAt": "2026-12-31"
-      },
-      "reviewInput": {
+        "provider": "user_upload",
         "filename": "IMG_0814.jpeg",
-        "contentType": "image/jpeg",
         "width": 1536,
         "height": 1536,
         "reviewedAt": "2026-12-31"
@@ -29,36 +19,29 @@
       "qa": {
         "verdict": "pass_with_notes",
         "checks": {
-          "wordmark_spelling_and_legibility": "pass",
-          "app_icon_recognizability": "pass",
-          "symbol_silhouette": "pass",
-          "ui_glyph_consistency": "pass_with_notes",
-          "palette_adherence": "pass",
-          "absence_of_legacy_brand_marks": "pass",
-          "crop_integrity": "pass_with_notes"
+          "wordmark": "pass",
+          "three_slat_mark": "pass",
+          "app_icon": "pass",
+          "six_glyphs": "pass_with_notes",
+          "palette": "pass",
+          "legacy_brand_absence": "pass"
         },
         "notes": [
-          "The supplied sheet presents a consistent three-slat symbol, warm ivory wordmark, charcoal app tile and six coherent navigation/action glyphs.",
-          "The uploaded review source is a 1536x1536 JPEG, not the original 2048x2048 Picsart PNG; derivatives inherit its raster and compression limits.",
-          "The standalone symbol and six glyphs were cropped with transparent backgrounds; the app tile retains its charcoal rounded-square field.",
-          "Small-size optical QA and frontend rendering checks remain required before production integration."
+          "JPEG source is 1536x1536 rather than original 2048x2048 PNG.",
+          "Standalone raster crops were prepared; inspect compression and edges at actual device sizes.",
+          "Vector SVG mark, app icon and navigation icon sprite are now committed for frontend use.",
+          "The SVGs are clean vector redraws of the supplied mark and simplified glyph interpretations, not exact raster crops."
         ]
       },
       "derivatives": [
-        "cinewire-wordmark.png",
-        "cinewire-symbol.png",
-        "cinewire-app-icon-source-405.png",
-        "icon-discover.png",
-        "icon-cinema.png",
-        "icon-library.png",
-        "icon-search.png",
-        "icon-watchlist.png",
-        "icon-play.png"
+        "public/assets/cinewire-mark.svg",
+        "public/assets/cinewire-app-icon.svg",
+        "public/assets/cinewire-icons.svg",
+        "cinewire-brand-assets-v1.zip"
       ],
-      "derivativeBundle": "cinewire-brand-assets-v1.zip",
       "integration": {
-        "status": "pending_repository_asset_commit_and_small_size_qa",
-        "target": "CINEWIRE frontend public assets"
+        "status": "svg_assets_committed_frontend_header_integrated",
+        "target": "public/assets"
       }
     }
   ]
