@@ -2083,7 +2083,6 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   state.hlsRecoveryCount = 0;
   const candidate = state.streamCandidates[candidateIndex];
   if (candidate) state.playedSource = candidate.source;
-  video.onerror = () => handleStreamFailure(session, video.error && video.error.message ? video.error.message : 'media error');
   card.classList.remove('hidden');
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
@@ -2120,6 +2119,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
 
   video.removeAttribute('src');
   video.load();
+  video.onerror = () => handleStreamFailure(session, video.error && video.error.message ? video.error.message : 'media error');
   populateSubtitles(subtitles, base);
 
   const isMp4 = String(stream.type || '').toLowerCase() === 'mp4'
