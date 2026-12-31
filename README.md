@@ -35,6 +35,16 @@ Then open <http://localhost:8000>; the page and the resolver share one origin.
 
 See `syco23-resolver/README.md` for the steps without Docker.
 
+## Access token
+
+Set `ACCESS_TOKEN` in the Vercel project (Production) and redeploy to require a
+shared token on the live resolver and stream proxy. `/api/health` then shows
+`"auth": true`, and the page asks for the token once and saves it in the browser.
+Without the token, `/api/resolve/lookmovie` and `/stream/proxy` return HTTP 401,
+so strangers cannot spend the LookMovie proxy bandwidth. API clients can send the
+token as `?token=...` or as an `X-Access-Token` header. When `ACCESS_TOKEN` is
+not set (the local resolver default), the resolver stays open.
+
 ## Deployment
 
 - The Vercel project `syco23-lookmovie-resolver` is linked to this GitHub

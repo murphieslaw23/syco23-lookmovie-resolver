@@ -434,6 +434,45 @@
   }
   footer strong { color: #d8dde5; }
 
+  /* ---------- Access token gate ---------- */
+  .token-gate {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(5, 6, 8, 0.84);
+    backdrop-filter: blur(6px);
+  }
+  .token-card {
+    width: min(420px, 100%);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    padding: 22px;
+    display: grid;
+    gap: 12px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+  }
+  .token-card h2 { font-size: 18px; }
+  .token-card p { color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .token-row { display: flex; gap: 8px; }
+  .token-row input {
+    flex: 1;
+    min-width: 0;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 10px 12px;
+    font: inherit;
+    font-size: 14px;
+  }
+  .token-row input:focus { outline: 2px solid rgba(255, 181, 77, 0.45); outline-offset: 1px; }
+  .token-error { color: var(--bad); font-size: 12.5px; min-height: 1em; }
+
   @media (max-width: 720px) {
     .hero-inner {
       grid-template-columns: 120px minmax(0, 1fr);
@@ -541,6 +580,18 @@
   </div>
 </main>
 
+<div class="token-gate hidden" id="tokenGate" role="dialog" aria-modal="true" aria-labelledby="tokenGateTitle">
+  <form class="token-card" id="tokenForm">
+    <h2 id="tokenGateTitle">Access token</h2>
+    <p>Enter the shared access token to play streams and subtitles. This browser remembers it.</p>
+    <div class="token-row">
+      <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="Access token" aria-label="Access token">
+      <button class="btn btn-primary" type="submit">Continue</button>
+    </div>
+    <div class="token-error" id="tokenError" role="alert"></div>
+  </form>
+</div>
+
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
@@ -557,8 +608,10 @@ const state = {
   mode: 'movie', movies: [], page: 1, current: null, hls: null, loading: false, total: 0,
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
+  authRequired: false, token: '',
 };
 try { state.autoplayNext = localStorage.getItem('syco23:autoplay-next') === '1'; } catch (e) {}
+try { state.token = localStorage.getItem('syco23:access-token') || ''; } catch (e) {}
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -575,6 +628,9 @@ const autoplayWrap = el('autoplayWrap');
 const chkAutoplay = el('chkAutoplay');
 const subtitleWrap = el('subtitleWrap');
 const subtitleSelect = el('subtitleSelect');
+const tokenGate = el('tokenGate');
+const tokenInput = el('tokenInput');
+const tokenError = el('tokenError');
 chkAutoplay.checked = state.autoplayNext;
 
 let toastTimer = null;
@@ -583,6 +639,19 @@ function toast(msg, kind = '') {
   toastEl.className = 'toast show ' + kind;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('show'), kind === 'err' ? 8000 : 3500);
+}
+
+function showTokenGate(message = '') {
+  tokenError.textContent = message;
+  tokenInput.value = '';
+  tokenGate.classList.remove('hidden');
+  setTimeout(() => tokenInput.focus(), 30);
+}
+
+function forgetToken(message = '') {
+  state.token = '';
+  try { localStorage.removeItem('syco23:access-token'); } catch (e) {}
+  showTokenGate(message);
 }
 
 // Find a resolver that LookMovie allows: same origin first (this app serves the page),
@@ -600,13 +669,17 @@ async function getResolverBase() {
         if (j && j.service) {
           TMDB = '/api/tmdb';
           TMDB_KEY = '';
+          state.authRequired = !!j.auth;
           return (resolverBase = '');
         }
       }
     } catch (e) {}
     try {
       const r = await fetch('/api/health', { cache: 'no-store' });
-      if (r.ok) return (resolverBase = '/api');
+      if (r.ok) {
+        try { state.authRequired = !!(await r.json()).auth; } catch (e) {}
+        return (resolverBase = '/api');
+      }
     } catch (e) {}
   }
   return (resolverBase = 'http://localhost:8000');
@@ -991,8 +1064,22 @@ async function playStream() {
       qs.set('season', String(season));
       qs.set('episode', String(episode));
     }
+    if (state.token) qs.set('token', state.token);
     const res = await fetch(base + '/resolve/lookmovie?' + qs.toString());
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401) {
+      btnNextEp.classList.add('hidden');
+      btnNextEp.disabled = true;
+      autoplayWrap.classList.add('hidden');
+      subtitleWrap.classList.add('hidden');
+      clearSubtitleTrack();
+      el('playerCard').classList.add('hidden');
+      if (state.hls) { state.hls.destroy(); state.hls = null; }
+      btnPlay.disabled = false;
+      btnPlay.textContent = '▶ Play stream';
+      forgetToken('That token was not accepted. Enter it again.');
+      return false;
+    }
     if (!res.ok) throw new Error(data.detail || 'The resolver returned HTTP ' + res.status + '.');
     if (data.status !== 'success' || !Array.isArray(data.playable_urls) || !data.playable_urls.length) {
       throw new Error('The resolver returned no stream URLs.');
@@ -1067,7 +1154,8 @@ function selectSubtitle(key, base) {
   const sub = state.subtitles.find((item) => item.key === state.subtitleChoice);
   clearSubtitleTrack();
   if (!sub) return;
-  const src = sub.proxy_url ? base + sub.proxy_url : (sub.url || '');
+  let src = sub.proxy_url ? base + sub.proxy_url : (sub.url || '');
+  if (src && sub.proxy_url && state.token) src += '&token=' + encodeURIComponent(state.token);
   if (!src) return;
   const track = document.createElement('track');
   track.kind = 'subtitles';
@@ -1148,7 +1236,8 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   el('playerTitle').textContent = label;
   el('playerFoot').innerHTML = '';
   // The resolver proxies the stream, so the browser only talks to the resolver.
-  const src = stream.proxy_url ? base + stream.proxy_url : stream.url;
+  let src = stream.proxy_url ? base + stream.proxy_url : stream.url;
+  if (stream.proxy_url && state.token) src += '&token=' + encodeURIComponent(state.token);
   const a = document.createElement('a');
   a.href = src;
   a.textContent = 'Stream URL';
@@ -1260,6 +1349,19 @@ el('videoPlayer').addEventListener('ended', () => {
   if (!state.autoplayNext) return;
   if (nextEpisodeTarget()) playNextEpisode();
 });
+el('tokenForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const value = tokenInput.value.trim();
+  if (!value) {
+    tokenError.textContent = 'Enter the access token.';
+    tokenInput.focus();
+    return;
+  }
+  state.token = value;
+  try { localStorage.setItem('syco23:access-token', value); } catch (e) {}
+  tokenGate.classList.add('hidden');
+  tokenError.textContent = '';
+});
 btnPick.addEventListener('click', pickRandom);
 el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', playStream);
@@ -1270,7 +1372,10 @@ if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
   el('heroTitle').textContent = 'Add a TMDB key to load movies';
   el('heroOverview').textContent = 'Set LOCAL_TMDB_API_KEY in this file when you open it from disk.';
 } else {
-  getResolverBase().then(() => loadPage(1));
+  getResolverBase().then(() => {
+    if (state.authRequired && !state.token) showTokenGate();
+    loadPage(1);
+  });
 }
 </script>
 </body>

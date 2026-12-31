@@ -16,6 +16,11 @@ accepts links from the IP that resolved them, so the same proxy is used for the
 LookMovie API and for the stream. The exit IP must stay the same for a whole
 playback.
 
+To require a shared access token on `/resolve/lookmovie` and `/stream/proxy`,
+set `ACCESS_TOKEN` (in `.env` or the environment). The page then asks for the
+token once and saves it in the browser. Leave it unset to keep the local
+resolver open.
+
 ## Quick start with Docker
 
 1. Install Docker Desktop and start it.

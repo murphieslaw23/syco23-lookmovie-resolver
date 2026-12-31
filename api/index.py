@@ -37,7 +37,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("syco23-resolver")
 
-BUILD_ID = "3.3.1"
+BUILD_ID = "3.4.0"
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
@@ -53,6 +53,9 @@ USER_AGENT = (
 TMDB_API_KEY = os.getenv("TMDB_API_KEY", "").strip()
 # Optional HTTP proxy for LookMovie and its CDN: http://user:pass@host:port
 LOOKMOVIE_PROXY = os.getenv("LOOKMOVIE_PROXY", "").strip()
+# Optional shared token. When set, resolve and stream proxy calls need it, so
+# strangers cannot spend the LookMovie proxy bandwidth.
+ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
@@ -121,12 +124,28 @@ def _valid_sig(url: str, sig: str) -> bool:
     return bool(sig) and hmac.compare_digest(_sign(url), sig)
 
 
-def _proxy_path(target: str) -> str:
+def _require_token(request: Request, token: str = "") -> str:
+    """Check the shared access token. Returns the token to pass on in proxy links."""
+    if not ACCESS_TOKEN:
+        return ""
+    supplied = (request.headers.get("x-access-token") or token or "").strip()
+    if not supplied or not hmac.compare_digest(supplied, ACCESS_TOKEN):
+        raise HTTPException(
+            status_code=401,
+            detail="Access token required. Enter the shared token to use the resolver.",
+        )
+    return supplied
+
+
+def _proxy_path(target: str, token: str = "") -> str:
     """A path the browser can call on this deployment to read the target."""
-    return "/stream/proxy?" + urlencode({"url": target, "sig": _sign(target)})
+    params = {"url": target, "sig": _sign(target)}
+    if token:
+        params["token"] = token
+    return "/stream/proxy?" + urlencode(params)
 
 
-def _rewrite_playlist(text: str, base_url: str) -> str:
+def _rewrite_playlist(text: str, base_url: str, token: str = "") -> str:
     """Point every playlist link back at the proxy, so the browser never calls the CDN."""
     out: List[str] = []
     for line in text.splitlines():
@@ -137,11 +156,11 @@ def _rewrite_playlist(text: str, base_url: str) -> str:
         if stripped.startswith("#"):
             def repl(match: "re.Match[str]") -> str:
                 absolute = urljoin(base_url, match.group(2))
-                return match.group(1) + _proxy_path(absolute) + match.group(3)
+                return match.group(1) + _proxy_path(absolute, token) + match.group(3)
 
             out.append(URI_ATTR_RE.sub(repl, line))
             continue
-        out.append(_proxy_path(urljoin(base_url, stripped)))
+        out.append(_proxy_path(urljoin(base_url, stripped), token))
     return "\n".join(out) + "\n"
 
 
@@ -618,6 +637,7 @@ async def health() -> Any:
         "version": BUILD_ID,
         "tmdb": bool(TMDB_API_KEY),
         "proxy": bool(LOOKMOVIE_PROXY),
+        "auth": bool(ACCESS_TOKEN),
     }
 
 
@@ -643,13 +663,16 @@ async def tmdb_proxy(path: str, request: Request) -> Any:
 @app.get("/api/resolve")
 @app.get("/api")
 async def resolve_lookmovie(
+    request: Request,
     tmdb_id: str = Query("", description="TMDB ID (movie or series, optional, used for caching)"),
     title: str = Query("", description="Movie or series title, e.g. Fight Club"),
     year: str = Query("", description="Release year, e.g. 1999"),
     type: str = Query("movie", description="media type: movie or tv"),
     season: str = Query("1", description="Season number (tv only)"),
     episode: str = Query("1", description="Episode number (tv only)"),
+    token: str = Query("", description="Shared access token when ACCESS_TOKEN is set"),
 ) -> Any:
+    _require_token(request, token)
     if not (tmdb_id.strip() or title.strip()):
         return await health()
     media_type = type.strip().lower()
@@ -708,8 +731,10 @@ async def stream_proxy(
     request: Request,
     url: str = Query(..., description="Full CDN URL, given by the resolver"),
     sig: str = Query("", description="Signature from the resolver"),
+    token: str = Query("", description="Shared access token when ACCESS_TOKEN is set"),
 ) -> Any:
     """Fetch a playlist or video part for the browser, with the right headers."""
+    proxy_token = _require_token(request, token)
     target = url.strip()
     parsed = urlparse(target)
     host = (parsed.hostname or "").lower()
@@ -770,7 +795,7 @@ async def stream_proxy(
             await client.aclose()
         if len(body) > PLAYLIST_LIMIT:
             raise HTTPException(status_code=502, detail="The stream playlist is too large.")
-        text = _rewrite_playlist(body.decode("utf-8", "replace"), final_url)
+        text = _rewrite_playlist(body.decode("utf-8", "replace"), final_url, proxy_token)
         return Response(
             content=text,
             media_type="application/vnd.apple.mpegurl",
