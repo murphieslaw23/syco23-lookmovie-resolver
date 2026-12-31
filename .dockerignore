@@ -1,0 +1,12 @@
+# Docker builds use the repository root as the context.
+.git/
+.github/
+**/__pycache__/
+**/*.pyc
+.env
+**/.env
+**/.env.old
+syco23-resolver/output/
+syco23-resolver/reports/
+syco23-resolver/research_notes/
+**/*.md

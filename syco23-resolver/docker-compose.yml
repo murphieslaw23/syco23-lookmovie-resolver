@@ -1,6 +1,9 @@
 services:
   lookmovie-resolver:
-    build: .
+    build:
+      # Repo root, so the image can copy the shared modules.
+      context: ..
+      dockerfile: syco23-resolver/Dockerfile
     container_name: syco23-lookmovie-resolver
     restart: unless-stopped
     ports:

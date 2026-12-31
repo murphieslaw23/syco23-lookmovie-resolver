@@ -1,7 +1,8 @@
 {
   "functions": {
     "api/index.py": {
-      "maxDuration": 30
+      "maxDuration": 30,
+      "includeFiles": ["api/_resolvers.py", "api/_backend_shared.py"]
     }
   },
   "rewrites": [
@@ -12,6 +13,26 @@
     {
       "source": "/resolve/lookmovie",
       "destination": "/api/resolve/lookmovie"
+    },
+    {
+      "source": "/resolve/skonflix",
+      "destination": "/api/resolve/skonflix"
+    },
+    {
+      "source": "/resolve/sto",
+      "destination": "/api/resolve/sto"
+    },
+    {
+      "source": "/resolve/watchluna",
+      "destination": "/api/resolve/watchluna"
+    },
+    {
+      "source": "/resolve/koddo",
+      "destination": "/api/resolve/koddo"
+    },
+    {
+      "source": "/resolve/streamxtv",
+      "destination": "/api/resolve/streamxtv"
     },
     {
       "source": "/stream/proxy",

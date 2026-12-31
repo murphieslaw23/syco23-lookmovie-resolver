@@ -115,6 +115,8 @@
   }
   .switch-btn:hover:not(.active) { color: var(--text); }
   .switch-btn.active { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a1205; }
+  .source-switch .switch-btn { padding: 7px 10px; }
+  .lang-switch .switch-btn { padding: 7px 9px; letter-spacing: 0.4px; }
 
   /* ---------- Layout ---------- */
   main { padding-bottom: 60px; }
@@ -553,6 +555,8 @@
       scrollbar-color: #394050 transparent;
     }
     .brand small { display: none; }
+    header { flex-wrap: wrap; }
+    .header-actions { width: 100%; justify-content: flex-start; }
   }
   @media (max-width: 520px) {
     .hero-inner { grid-template-columns: 1fr; align-items: start; }
@@ -560,6 +564,9 @@
     .header-actions .label { display: none; }
     .header-actions { gap: 6px; }
     .switch-btn { padding: 6px 9px; font-size: 12px; }
+    .source-switch { flex-wrap: wrap; }
+    .source-switch .switch-btn { padding: 5px 7px; font-size: 11px; }
+    .lang-switch .switch-btn { padding: 5px 7px; font-size: 11px; }
   }
 </style>
 </head>
@@ -568,26 +575,38 @@
 <header>
   <div class="brand">
     <span class="dot"></span>
-    <span>SYCO23<small>MOVIE &amp; SERIES STREAM</small></span>
+    <span>SYCO23<small data-i18n="brandSub">MOVIE &amp; SERIES STREAM</small></span>
   </div>
   <div class="header-actions">
-    <div class="switch" role="tablist" aria-label="Choose movies or series">
-      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true">Movies</button>
-      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false">Series</button>
+    <div class="switch source-switch" id="sourceSwitch" role="tablist" data-i18n-aria="sourceAria">
+      <button id="srcLookmovie" class="switch-btn active" type="button" role="tab" aria-selected="true" data-source="lookmovie">LookMovie</button>
+      <button id="srcSkonflix" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="skonflix">Skonflix</button>
+      <button id="srcSto" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="sto">s.to</button>
+      <button id="srcWatchluna" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="watchluna">WatchLuna</button>
+      <button id="srcKoddo" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="koddo">Koddo</button>
+      <button id="srcStreamxtv" class="switch-btn" type="button" role="tab" aria-selected="false" data-source="streamxtv" title="StreamXTV — English source with movies and series" data-i18n-title="streamxtvTitle">StreamXTV</button>
+    </div>
+    <div class="switch" role="tablist" data-i18n-aria="modeAria">
+      <button id="tabMovie" class="switch-btn active" type="button" role="tab" aria-selected="true" data-i18n="movies">Movies</button>
+      <button id="tabTv" class="switch-btn" type="button" role="tab" aria-selected="false" data-i18n="series">Series</button>
+    </div>
+    <div class="switch lang-switch" id="langSwitch" role="group" data-i18n-aria="langAria">
+      <button id="langEn" class="switch-btn active" type="button" aria-pressed="true">EN</button>
+      <button id="langDe" class="switch-btn" type="button" aria-pressed="false">GER</button>
     </div>
     <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
-    <button id="btnTop" class="btn btn-ghost" title="Back to the top">↑</button>
+    <button id="btnTop" class="btn btn-ghost" title="Back to the top" data-i18n-title="topTitle">↑</button>
   </div>
 </header>
 
 <main>
-  <section class="browse wrap" aria-label="Find movies and series">
+  <section class="browse wrap" data-i18n-aria="findAria" aria-label="Find movies and series">
     <form class="search-box" id="searchForm" role="search">
       <input id="searchInput" type="search" placeholder="Search movies by title…" aria-label="Search movies by title" autocomplete="off" spellcheck="false">
-      <button id="btnSearch" class="btn btn-primary" type="submit">Search</button>
-      <button id="btnClear" class="btn btn-ghost hidden" type="button">Clear</button>
+      <button id="btnSearch" class="btn btn-primary" type="submit" data-i18n="search">Search</button>
+      <button id="btnClear" class="btn btn-ghost hidden" type="button" data-i18n="clear">Clear</button>
     </form>
-    <div class="genre-row" id="genreRow" role="group" aria-label="Filter by genre">
+    <div class="genre-row" id="genreRow" role="group" data-i18n-aria="genresAria">
       <button class="genre-chip active" type="button">All genres</button>
     </div>
   </section>
@@ -599,17 +618,17 @@
         <div class="skel" style="width:100%;height:100%;border-radius:0;"></div>
       </div>
       <div class="hero-content">
-        <div class="eyebrow">Featured pick</div>
+        <div class="eyebrow" data-i18n="featured">Featured pick</div>
         <h1 id="heroTitle">Loading movies…</h1>
         <div class="facts" id="heroFacts"></div>
         <p class="overview" id="heroOverview">The page is fetching popular movies from TMDB.</p>
         <div class="tags" id="heroTags"></div>
         <div class="episode-picker hidden" id="episodePicker">
-          <label class="picker-label">Season
-            <select id="seasonSelect" class="select" aria-label="Season"></select>
+          <label class="picker-label"><span data-i18n="season">Season</span>
+            <select id="seasonSelect" class="select" data-i18n-aria="season" aria-label="Season"></select>
           </label>
-          <label class="picker-label">Episode
-            <select id="episodeSelect" class="select" aria-label="Episode"></select>
+          <label class="picker-label"><span data-i18n="episode">Episode</span>
+            <select id="episodeSelect" class="select" data-i18n-aria="episode" aria-label="Episode"></select>
           </label>
           <span class="episode-name" id="episodeName"></span>
         </div>
@@ -617,7 +636,7 @@
           <button id="btnPlay" class="btn btn-primary" disabled>▶ Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
         </div>
-        <p class="hint">Playback uses the backend resolver. For series, pick a season and an episode first. If LookMovie blocks the server, run the local resolver and open the page from it.</p>
+        <p class="hint" data-i18n="hint">Playback uses the backend resolver. For series, pick a season and an episode first. Pick a source in the top bar: LookMovie, Skonflix, s.to, WatchLuna, Koddo or StreamXTV. WatchLuna and Koddo share their catalog; the EN / GER switch sets their language. StreamXTV is an English source with movies and series. s.to has series only and switches the page to Series. In German mode, s.to prefers the German audio track; in English mode, it prefers English.</p>
       </div>
     </div>
   </section>
@@ -627,16 +646,16 @@
       <div class="player-head">
         <span class="player-title" id="playerTitle">Stream</span>
         <div class="player-actions">
-          <label class="subtitle-pick hidden" id="subtitleWrap" title="Choose subtitles">
-            <span>Subtitles</span>
-            <select id="subtitleSelect" class="select select-sm" aria-label="Subtitles"></select>
+          <label class="subtitle-pick hidden" id="subtitleWrap" title="Choose subtitles" data-i18n-title="subtitleTitle">
+            <span data-i18n="subtitles">Subtitles</span>
+            <select id="subtitleSelect" class="select select-sm" data-i18n-aria="subtitles" aria-label="Subtitles"></select>
           </label>
-          <label class="autoplay hidden" id="autoplayWrap" title="Start the next episode when this one ends">
+          <label class="autoplay hidden" id="autoplayWrap" title="Start the next episode when this one ends" data-i18n-title="autoplayTitle">
             <input id="chkAutoplay" type="checkbox">
-            <span>Autoplay next</span>
+            <span data-i18n="autoplayNext">Autoplay next</span>
           </label>
-          <button id="btnNextEp" class="btn btn-primary btn-next hidden" type="button">Next episode ▶</button>
-          <span class="pill">LookMovie</span>
+          <button id="btnNextEp" class="btn btn-primary btn-next hidden" type="button" data-i18n="nextEpisode">Next episode ▶</button>
+          <span class="pill" id="sourcePill">LookMovie</span>
         </div>
       </div>
       <video id="videoPlayer" playsinline controls></video>
@@ -654,18 +673,18 @@
     </div>
 
     <footer>
-      <strong>About playback.</strong> The backend resolves LookMovie streams for movies and series episodes, and sends the video through its stream proxy. LookMovie blocks most server networks, so if a stream does not load, run the local resolver on a home network (see README) and open the page at http://localhost:8000. Posters, movie details and series details come from TMDB.
+      <strong data-i18n="aboutTitle">About playback.</strong> <span data-i18n="footer">The backend resolves streams for movies and series episodes from LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV, and sends the video through its stream proxy. Pick the source in the top bar. Posters, movie details and series details come from TMDB.</span>
     </footer>
   </div>
 </main>
 
 <div class="token-gate hidden" id="tokenGate" role="dialog" aria-modal="true" aria-labelledby="tokenGateTitle">
   <form class="token-card" id="tokenForm">
-    <h2 id="tokenGateTitle">Access token</h2>
-    <p>Enter the shared access token to play streams and subtitles. This browser remembers it.</p>
+    <h2 id="tokenGateTitle" data-i18n="tokenTitle">Access token</h2>
+    <p data-i18n="tokenText">Enter the shared access token to play streams and subtitles. This browser remembers it.</p>
     <div class="token-row">
-      <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="Access token" aria-label="Access token">
-      <button class="btn btn-primary" type="submit">Continue</button>
+      <input id="tokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="Access token" aria-label="Access token" data-i18n-placeholder="tokenPlaceholder" data-i18n-aria="tokenAria">
+      <button class="btn btn-primary" type="submit" data-i18n="continueBtn">Continue</button>
     </div>
     <div class="token-error" id="tokenError" role="alert"></div>
   </form>
@@ -682,16 +701,126 @@ const LOCAL_TMDB_API_KEY = '';
 let TMDB = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
 let TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
 const IMG = 'https://image.tmdb.org/t/p/';
+const SOURCE_LABELS = { lookmovie: 'LookMovie', skonflix: 'Skonflix', sto: 's.to', watchluna: 'WatchLuna', koddo: 'Koddo', streamxtv: 'StreamXTV' };
+
+// Strings: [English, German]. The global EN / GER toggle switches these, the
+// TMDB content language (every TMDB request goes through api()) and the audio
+// language s.to picks when both exist.
+const STRINGS = {
+  pageTitle: ['SYCO23 — Movie & Series Stream', 'SYCO23 — Film- & Serienstream'],
+  brandSub: ['MOVIE & SERIES STREAM', 'FILM & SERIEN STREAM'],
+  movies: ['Movies', 'Filme'],
+  series: ['Series', 'Serien'],
+  modeAria: ['Choose movies or series', 'Filme oder Serien wählen'],
+  sourceAria: ['Choose stream source', 'Stream-Quelle wählen'],
+  streamxtvTitle: ['StreamXTV — English source with movies and series', 'StreamXTV — englische Quelle für Filme und Serien'],
+  langAria: ['Language', 'Sprache'],
+  pickRandomMovie: ['Pick a random movie', 'Zufälliger Film'],
+  pickRandomSeries: ['Pick a random series', 'Zufällige Serie'],
+  anotherMovie: ['Another movie', 'Anderer Film'],
+  anotherSeries: ['Another series', 'Andere Serie'],
+  topTitle: ['Back to the top', 'Nach oben'],
+  searchPlaceholderMovie: ['Search movies by title…', 'Filme nach Titel suchen…'],
+  searchPlaceholderSeries: ['Search series by title…', 'Serien nach Titel suchen…'],
+  searchAriaMovie: ['Search movies by title', 'Filme nach Titel suchen'],
+  searchAriaSeries: ['Search series by title', 'Serien nach Titel suchen'],
+  search: ['Search', 'Suchen'],
+  clear: ['Clear', 'Leeren'],
+  genresAria: ['Filter by genre', 'Nach Genre filtern'],
+  findAria: ['Find movies and series', 'Filme und Serien finden'],
+  allGenres: ['All genres', 'Alle Genres'],
+  featured: ['Featured pick', 'Empfohlener Titel'],
+  loadingMovies: ['Loading movies…', 'Filme werden geladen…'],
+  loadingSeries: ['Loading series…', 'Serien werden geladen…'],
+  browseLoadingMovies: ['The page is fetching popular movies from TMDB.', 'Die Seite lädt beliebte Filme von TMDB.'],
+  browseLoadingSeries: ['The page is fetching popular series from TMDB.', 'Die Seite lädt beliebte Serien von TMDB.'],
+  season: ['Season', 'Staffel'],
+  episode: ['Episode', 'Folge'],
+  seasonN: ['Season {n}', 'Staffel {n}'],
+  play: ['▶ Play stream', '▶ Stream abspielen'],
+  resolving: ['Resolving…', 'Wird aufgelöst…'],
+  hint: [
+    'Playback uses the backend resolver. For series, pick a season and an episode first. Pick a source in the top bar: LookMovie, Skonflix, s.to, WatchLuna, Koddo or StreamXTV. WatchLuna and Koddo share their catalog; the EN / GER switch sets their language. StreamXTV is an English source with movies and series. s.to has series only and switches the page to Series. In German mode, s.to prefers the German audio track; in English mode, it prefers English.',
+    'Die Wiedergabe nutzt den Backend-Resolver. Wähle bei Serien zuerst Staffel und Folge. Wähle oben eine Quelle: LookMovie, Skonflix, s.to, WatchLuna, Koddo oder StreamXTV. WatchLuna und Koddo teilen ihren Katalog; der EN/GER-Schalter legt ihre Sprache fest. StreamXTV ist eine englische Quelle für Filme und Serien. s.to hat nur Serien und wechselt die Seite zu Serien. Im deutschen Modus bevorzugt s.to die deutsche Tonspur, im englischen Modus die englische.',
+  ],
+  subtitles: ['Subtitles', 'Untertitel'],
+  subtitleTitle: ['Choose subtitles', 'Untertitel wählen'],
+  autoplayNext: ['Autoplay next', 'Nächste Folge automatisch'],
+  autoplayTitle: ['Start the next episode when this one ends', 'Nächste Folge starten, wenn diese endet'],
+  nextEpisode: ['Next episode ▶', 'Nächste Folge ▶'],
+  loading: ['Loading…', 'Wird geladen…'],
+  loadingEpisodes: ['Loading episodes…', 'Folgen werden geladen…'],
+  noOverview: ['No overview available.', 'Keine Beschreibung verfügbar.'],
+  popularMovies: ['Popular movies', 'Beliebte Filme'],
+  popularSeries: ['Popular series', 'Beliebte Serien'],
+  gridShown: ['{shown} shown · {loaded} loaded', '{shown} angezeigt · {loaded} geladen'],
+  searching: ['Searching…', 'Suche läuft…'],
+  resultsFor: ['Results for "{q}"', 'Ergebnisse für „{q}“'],
+  genreView: ['{genre} {noun}', '{genre} {noun}'],
+  moviesNoun: ['movies', 'Filme'],
+  seriesNoun: ['series', 'Serien'],
+  loadMoreResults: ['Load more results', 'Mehr Ergebnisse laden'],
+  noMoreResults: ['No more results', 'Keine weiteren Ergebnisse'],
+  loadMore: ['Load more {noun}', 'Mehr {noun} laden'],
+  noMore: ['No more {noun}', 'Keine weiteren {noun}'],
+  noResults: ['No results', 'Keine Ergebnisse'],
+  noResultsHero: ['No results', 'Keine Ergebnisse'],
+  searchFor: ['Searching for "{q}"…', 'Suche nach „{q}“…'],
+  loadingGenre: ['Loading {genre} {noun}…', 'Lade {genre} {noun}…'],
+  fetchingPopular: ['The page is fetching popular {noun} from TMDB.', 'Die Seite lädt beliebte {noun} von TMDB.'],
+  likedTitle: ['Picked {title}', '{title} ausgewählt'],
+  noStream: ['No stream: {msg}', 'Kein Stream: {msg}'],
+  streamLoaded: ['Stream loaded.', 'Stream geladen.'],
+  streamError: ['Stream error: {detail}', 'Stream-Fehler: {detail}'],
+  cannotPlay: ['This browser cannot play the stream.', 'Dieser Browser kann den Stream nicht abspielen.'],
+  enterTitle: ['Enter a movie or series title.', 'Gib einen Film- oder Serientitel ein.'],
+  noFound: ['No {noun} found{what}. Try another title or genre.', 'Keine {noun} gefunden{what}. Versuche einen anderen Titel oder ein anderes Genre.'],
+  noFoundShort: ['No {noun} found{what}.', 'Keine {noun} gefunden{what}.'],
+  couldNotLoad: ['Could not load {noun}: {msg}', 'Laden fehlgeschlagen ({noun}): {msg}'],
+  couldNotSearch: ['Could not search: {msg}', 'Suche fehlgeschlagen: {msg}'],
+  couldNotLoadResults: ['Could not load results', 'Ergebnisse konnten nicht geladen werden'],
+  forTitle: [' for "{q}"', ' für „{q}“'],
+  inGenre: [' in {genre}', ' in {genre}'],
+  aboutTitle: ['About playback.', 'Zur Wiedergabe.'],
+  footer: [
+    'The backend resolves streams for movies and series episodes from LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV, and sends the video through its stream proxy. Pick the source in the top bar. Posters, movie details and series details come from TMDB.',
+    'Das Backend löst Streams für Filme und Serienfolgen von LookMovie, Skonflix, s.to, WatchLuna, Koddo und StreamXTV auf und leitet das Video über seinen Stream-Proxy. Wähle die Quelle oben in der Leiste. Poster, Filmdetails und Seriendetails kommen von TMDB.',
+  ],
+  tokenTitle: ['Access token', 'Zugangs-Token'],
+  tokenText: ['Enter the shared access token to play streams and subtitles. This browser remembers it.', 'Gib das gemeinsame Zugangs-Token ein, um Streams und Untertitel abzuspielen. Dieser Browser merkt es sich.'],
+  tokenPlaceholder: ['Access token', 'Zugangs-Token'],
+  tokenAria: ['Access token', 'Zugangs-Token'],
+  continueBtn: ['Continue', 'Weiter'],
+  tokenRequired: ['Enter the access token.', 'Gib das Zugangs-Token ein.'],
+  tokenRejected: ['That token was not accepted. Enter it again.', 'Dieses Token wurde nicht akzeptiert. Gib es erneut ein.'],
+  resolverHttp: ['The resolver returned HTTP {status}.', 'Der Resolver antwortete mit HTTP {status}.'],
+  resolverNoUrls: ['The resolver returned no stream URLs.', 'Der Resolver hat keine Stream-URLs geliefert.'],
+  tmdbFailed: ['TMDB request failed (HTTP {status}).', 'TMDB-Anfrage fehlgeschlagen (HTTP {status}).'],
+  fileTitle: ['Add a TMDB key to load movies', 'TMDB-Schlüssel eintragen, um Filme zu laden'],
+  fileOverview: ['Set LOCAL_TMDB_API_KEY in this file when you open it from disk.', 'Setze LOCAL_TMDB_API_KEY in dieser Datei, wenn du sie von der Festplatte öffnest.'],
+  off: ['Off', 'Aus'],
+  unknownTitle: ['Unknown title', 'Unbekannter Titel'],
+  unknown: ['Unknown', 'Unbekannt'],
+  posterOf: ['Poster of {title}', 'Poster von {title}'],
+  source: ['Source', 'Quelle'],
+  quality: ['Quality', 'Qualität'],
+  openStream: ['Stream URL', 'Stream-URL'],
+  viaResolver: ['via your resolver', 'über deinen Resolver'],
+};
 
 const state = {
-  mode: 'movie', movies: [], page: 1, current: null, hls: null, loading: false, total: 0,
+  mode: 'movie', movies: [], page: 1, total: 0, totalPages: 1, current: null, hls: null,
+  loading: false, started: false, resolving: false,
   view: 'popular', query: '', genreId: null, genreName: '', genres: { movie: null, tv: null },
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
-  authRequired: false, token: '',
+  authRequired: false, token: '', source: 'lookmovie', playedSource: 'lookmovie', lang: 'en',
 };
 try { state.autoplayNext = localStorage.getItem('syco23:autoplay-next') === '1'; } catch (e) {}
 try { state.token = localStorage.getItem('syco23:access-token') || ''; } catch (e) {}
+try { state.source = localStorage.getItem('syco23:source') || 'lookmovie'; } catch (e) {}
+try { state.lang = localStorage.getItem('syco23:lang') === 'de' ? 'de' : 'en'; } catch (e) {}
+if (!SOURCE_LABELS[state.source]) state.source = 'lookmovie';
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -714,7 +843,23 @@ const tokenError = el('tokenError');
 const searchForm = el('searchForm');
 const searchInput = el('searchInput');
 const genreRow = el('genreRow');
+const langEn = el('langEn');
+const langDe = el('langDe');
+const sourceSwitch = el('sourceSwitch');
 chkAutoplay.checked = state.autoplayNext;
+
+function t(key, vars) {
+  const row = STRINGS[key] || [key, key];
+  let text = row[state.lang === 'de' ? 1 : 0];
+  if (vars) {
+    for (const name in vars) text = text.split('{' + name + '}').join(String(vars[name]));
+  }
+  return text;
+}
+
+function tmdbLang() {
+  return state.lang === 'de' ? 'de-DE' : 'en-US';
+}
 
 let toastTimer = null;
 function toast(msg, kind = '') {
@@ -768,17 +913,22 @@ async function getResolverBase() {
   return (resolverBase = 'http://localhost:8000');
 }
 
+// Every TMDB request takes its content language from the global EN / GER
+// language. The backend proxy also gets lang=en|de as the single source.
 async function api(path) {
-  const res = await fetch(TMDB + path + (TMDB_KEY ? (path.includes('?') ? '&' : '?') + TMDB_KEY.replace(/&$/, '') : ''));
+  const sep = path.includes('?') ? '&' : '?';
+  let url = TMDB + path + sep + 'language=' + encodeURIComponent(tmdbLang());
+  url += TMDB_KEY ? '&' + TMDB_KEY.replace(/&$/, '') : '&lang=' + encodeURIComponent(state.lang);
+  const res = await fetch(url);
   if (!res.ok) {
     let detail = '';
     try { detail = (await res.json()).detail || ''; } catch (e) {}
-    throw new Error(detail || 'TMDB request failed (HTTP ' + res.status + ').');
+    throw new Error(detail || t('tmdbFailed', { status: res.status }));
   }
   return res.json();
 }
 
-const titleOf = (m) => m.title || m.name || 'Unknown title';
+const titleOf = (m) => m.title || m.name || t('unknownTitle');
 const dateOf = (m) => m.release_date || m.first_air_date || '';
 const year = (m) => { const d = dateOf(m); return d ? String(d).slice(0, 4) : '—'; };
 const rating = (m) => (typeof m.vote_average === 'number' && m.vote_average > 0 ? m.vote_average.toFixed(1) : null);
@@ -808,7 +958,7 @@ function addCards(movies) {
     if (imgPath) {
       const img = document.createElement('img');
       img.src = posterUrl(imgPath);
-      img.alt = 'Poster of ' + titleOf(m);
+      img.alt = t('posterOf', { title: titleOf(m) });
       img.loading = 'lazy';
       img.decoding = 'async';
       img.addEventListener('error', () => { img.style.visibility = 'hidden'; });
@@ -839,29 +989,40 @@ function addCards(movies) {
 }
 
 function pluralNoun(mode = state.mode) {
-  return mode === 'tv' ? 'series' : 'movies';
+  return mode === 'tv' ? t('seriesNoun') : t('moviesNoun');
 }
 
 function viewLabel(view = state.view, query = state.query, genreName = state.genreName) {
-  if (view === 'search') return 'Results for "' + query + '"';
-  if (view === 'genre') return genreName + ' ' + pluralNoun();
-  return state.mode === 'tv' ? 'Popular series' : 'Popular movies';
+  if (view === 'search') return t('resultsFor', { q: query });
+  if (view === 'genre') return t('genreView', { genre: genreName, noun: pluralNoun() });
+  return state.mode === 'tv' ? t('popularSeries') : t('popularMovies');
 }
 
 function moreLabel(more, view = state.view) {
-  if (view === 'search') return more ? 'Load more results' : 'No more results';
-  return more ? 'Load more ' + pluralNoun() : 'No more ' + pluralNoun();
+  if (view === 'search') return more ? t('loadMoreResults') : t('noMoreResults');
+  return more ? t('loadMore', { noun: pluralNoun() }) : t('noMore', { noun: pluralNoun() });
+}
+
+function updateMoreButton() {
+  if (!state.movies.length) {
+    btnMore.disabled = true;
+    btnMore.textContent = t('noResults');
+    return;
+  }
+  const more = state.page < (state.totalPages || 1);
+  btnMore.disabled = !more;
+  btnMore.textContent = moreLabel(more, state.view);
 }
 
 function listPath(page, mode, view, query, genreId) {
   const kind = mode === 'tv' ? 'tv' : 'movie';
   if (view === 'search') {
-    return '/search/' + kind + '?query=' + encodeURIComponent(query) + '&language=en-US&page=' + page + '&include_adult=false';
+    return '/search/' + kind + '?query=' + encodeURIComponent(query) + '&page=' + page + '&include_adult=false';
   }
   if (view === 'genre') {
-    return '/discover/' + kind + '?with_genres=' + encodeURIComponent(String(genreId)) + '&language=en-US&page=' + page + '&sort_by=popularity.desc';
+    return '/discover/' + kind + '?with_genres=' + encodeURIComponent(String(genreId)) + '&page=' + page + '&sort_by=popularity.desc';
   }
-  return '/' + kind + '/popular?language=en-US&page=' + page;
+  return '/' + kind + '/popular?page=' + page;
 }
 
 function resetHero(title, overview) {
@@ -882,7 +1043,7 @@ function resetHero(title, overview) {
   el('heroBg').style.backgroundImage = 'none';
   el('heroPoster').innerHTML = '';
   btnPlay.disabled = true;
-  btnPlay.textContent = '▶ Play stream';
+  btnPlay.textContent = t('play');
 }
 
 async function loadPage(page) {
@@ -899,13 +1060,14 @@ async function loadPage(page) {
   if (first) {
     state.movies = [];
     state.total = 0;
+    state.totalPages = 1;
     gridEl.innerHTML = '';
     skeletons(12);
     el('gridTitle').textContent = viewLabel(view, query, genreName);
-    el('gridCount').textContent = view === 'search' ? 'Searching…' : 'Loading…';
+    el('gridCount').textContent = view === 'search' ? t('searching') : t('loading');
   } else {
     btnMore.disabled = true;
-    btnMore.textContent = 'Loading…';
+    btnMore.textContent = t('loading');
   }
   try {
     const data = await api(listPath(page, mode, view, query, genreId));
@@ -916,7 +1078,8 @@ async function loadPage(page) {
     state.movies = state.movies.concat(list);
     state.page = page;
     state.total = data.total_results || state.movies.length;
-    el('gridCount').textContent = list.length + ' shown · ' + state.movies.length + ' loaded';
+    state.totalPages = data.total_pages || 1;
+    el('gridCount').textContent = t('gridShown', { shown: list.length, loaded: state.movies.length });
     if (first) {
       if (list.length) {
         const pick = (view === 'search' || view === 'genre')
@@ -924,24 +1087,15 @@ async function loadPage(page) {
           : list[Math.floor(Math.random() * list.length)];
         selectItem(pick, false);
       } else {
-        const what = view === 'search' ? ' for "' + query + '"' : (view === 'genre' ? ' in ' + genreName : '');
+        const what = view === 'search' ? t('forTitle', { q: query }) : (view === 'genre' ? t('inGenre', { genre: genreName }) : '');
         const msg = document.createElement('p');
         msg.className = 'empty-msg';
-        msg.textContent = 'No ' + noun + ' found' + what + '.';
+        msg.textContent = t('noFound', { noun, what });
         gridEl.appendChild(msg);
-        resetHero('No results', 'No ' + noun + ' found' + what + '. Try another title or genre.');
+        resetHero(t('noResultsHero'), t('noFound', { noun, what }));
       }
     }
-    if (!list.length) {
-      btnMore.disabled = true;
-      btnMore.textContent = 'No results';
-    } else if (page >= (data.total_pages || 1)) {
-      btnMore.disabled = true;
-      btnMore.textContent = moreLabel(false, view);
-    } else {
-      btnMore.disabled = false;
-      btnMore.textContent = moreLabel(true, view);
-    }
+    updateMoreButton();
   } catch (e) {
     if (token !== loadToken) return;
     if (first) {
@@ -949,19 +1103,48 @@ async function loadPage(page) {
       const msg = document.createElement('p');
       msg.style.color = 'var(--muted)';
       msg.style.gridColumn = '1 / -1';
-      msg.textContent = (view === 'search' ? 'Could not search: ' : 'Could not load ' + noun + ': ') + e.message;
+      msg.textContent = view === 'search'
+        ? t('couldNotSearch', { msg: e.message })
+        : t('couldNotLoad', { noun, msg: e.message });
       gridEl.appendChild(msg);
-      resetHero('Could not load results', e.message);
-      btnMore.disabled = true;
-      btnMore.textContent = 'No results';
+      resetHero(t('couldNotLoadResults'), e.message);
+      state.movies = [];
+      state.totalPages = 1;
+      updateMoreButton();
     } else {
-      btnMore.disabled = false;
-      btnMore.textContent = moreLabel(true, view);
+      updateMoreButton();
     }
     toast(e.message, 'err');
   } finally {
     if (token === loadToken) state.loading = false;
   }
+}
+
+function renderHeroFacts(m) {
+  const facts = el('heroFacts');
+  const bits = [];
+  const r = rating(m);
+  if (r) bits.push('<span class="star">★ ' + r + '</span>');
+  bits.push(year(m));
+  if (state.mode === 'tv') {
+    const seasons = Array.isArray(m.seasons)
+      ? m.seasons.filter((s) => s.season_number >= 1).length
+      : (m.number_of_seasons || 0);
+    if (seasons) {
+      bits.push(state.lang === 'de'
+        ? seasons + (seasons === 1 ? ' Staffel' : ' Staffeln')
+        : seasons + (seasons === 1 ? ' season' : ' seasons'));
+    }
+    if (m.number_of_episodes) {
+      bits.push(state.lang === 'de'
+        ? m.number_of_episodes + (m.number_of_episodes === 1 ? ' Folge' : ' Folgen')
+        : m.number_of_episodes + (m.number_of_episodes === 1 ? ' episode' : ' episodes'));
+    }
+  } else if (m.runtime) {
+    bits.push(m.runtime + ' min');
+  }
+  (m.genres || []).slice(0, 3).forEach((g) => bits.push(g.name));
+  facts.innerHTML = bits.map((b) => '<span>' + b + '</span>').join('<span style="opacity:.35">·</span>');
 }
 
 function setHero(m) {
@@ -987,29 +1170,13 @@ function setHero(m) {
   if (m.poster_path) {
     const img = document.createElement('img');
     img.src = posterUrl(m.poster_path);
-    img.alt = 'Poster of ' + titleOf(m);
+    img.alt = t('posterOf', { title: titleOf(m) });
     poster.appendChild(img);
   }
 
-  const facts = el('heroFacts');
-  facts.innerHTML = '';
-  const bits = [];
-  const r = rating(m);
-  if (r) bits.push('<span class="star">★ ' + r + '</span>');
-  bits.push(year(m));
-  if (tv) {
-    const seasons = Array.isArray(m.seasons)
-      ? m.seasons.filter((s) => s.season_number >= 1).length
-      : (m.number_of_seasons || 0);
-    if (seasons) bits.push(seasons + (seasons === 1 ? ' season' : ' seasons'));
-    if (m.number_of_episodes) bits.push(m.number_of_episodes + ' episodes');
-  } else if (m.runtime) {
-    bits.push(m.runtime + ' min');
-  }
-  (m.genres || []).slice(0, 3).forEach((g) => bits.push(g.name));
-  facts.innerHTML = bits.map((b) => '<span>' + b + '</span>').join('<span style="opacity:.35">·</span>');
+  renderHeroFacts(m);
 
-  el('heroOverview').textContent = m.overview || 'No overview available.';
+  el('heroOverview').textContent = m.overview || t('noOverview');
 
   const tags = el('heroTags');
   tags.innerHTML = '';
@@ -1042,13 +1209,13 @@ async function loadSeason(showId, seasonNumber) {
   state.season = seasonNumber;
   state.episodes = [];
   const epSel = el('episodeSelect');
-  epSel.innerHTML = '<option value="1">Loading…</option>';
+  epSel.innerHTML = '<option value="1">' + t('loading') + '</option>';
   epSel.disabled = true;
-  el('episodeName').textContent = 'Loading episodes…';
+  el('episodeName').textContent = t('loadingEpisodes');
   btnPlay.disabled = true;
   let eps = [];
   try {
-    const data = await api('/tv/' + showId + '/season/' + seasonNumber + '?language=en-US');
+    const data = await api('/tv/' + showId + '/season/' + seasonNumber);
     eps = (data.episodes || [])
       .filter((e) => e.episode_number >= 1)
       .sort((a, b) => a.episode_number - b.episode_number);
@@ -1089,7 +1256,7 @@ function updateNextButton() {
   const target = nextEpisodeTarget();
   btnNextEp.classList.toggle('hidden', !target);
   btnNextEp.disabled = !target;
-  btnNextEp.textContent = 'Next episode ▶';
+  btnNextEp.textContent = t('nextEpisode');
   autoplayWrap.classList.toggle('hidden', !target);
   chkAutoplay.checked = state.autoplayNext;
 }
@@ -1100,7 +1267,7 @@ async function playNextEpisode() {
   if (!target || !show || state.mode !== 'tv') return;
   const showId = show.id;
   btnNextEp.disabled = true;
-  btnNextEp.textContent = 'Loading…';
+  btnNextEp.textContent = t('loading');
   if (target.season !== state.season || !state.episodes.length) {
     el('seasonSelect').value = String(target.season);
     const ok = await loadSeason(showId, target.season);
@@ -1112,7 +1279,7 @@ async function playNextEpisode() {
   state.episode = target.episode;
   el('episodeSelect').value = String(target.episode);
   updateEpisodeName();
-  btnNextEp.textContent = 'Next episode ▶';
+  btnNextEp.textContent = t('nextEpisode');
   btnNextEp.disabled = false;
   const started = await playStream();
   if (!started) {
@@ -1132,7 +1299,7 @@ function populateSeasonPicker(m) {
   }
   if (!list.length) {
     // List data has no season details yet. Show placeholders until the detail call answers.
-    el('seasonSelect').innerHTML = '<option value="1">Season 1</option>';
+    el('seasonSelect').innerHTML = '<option value="1">' + t('seasonN', { n: 1 }) + '</option>';
     el('episodeSelect').innerHTML = '<option value="1">1</option>';
     el('episodeSelect').disabled = true;
     el('episodeName').textContent = '';
@@ -1145,7 +1312,7 @@ function populateSeasonPicker(m) {
   for (const n of list) {
     const o = document.createElement('option');
     o.value = String(n);
-    o.textContent = 'Season ' + n;
+    o.textContent = t('seasonN', { n });
     sel.appendChild(o);
   }
   state.season = list[0];
@@ -1159,9 +1326,9 @@ async function selectItem(listItem, scroll) {
   if (scroll) {
     hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  el('btnPlay').textContent = '▶ Play stream';
+  btnPlay.textContent = t('play');
   try {
-    const path = (mode === 'tv' ? '/tv/' : '/movie/') + listItem.id + '?language=en-US&append_to_response=keywords';
+    const path = (mode === 'tv' ? '/tv/' : '/movie/') + listItem.id + '?append_to_response=keywords';
     const detail = await api(path);
     if (state.mode === mode && state.current && state.current.id === listItem.id) setHero(detail);
   } catch (e) {
@@ -1172,7 +1339,7 @@ async function selectItem(listItem, scroll) {
       state.season = 1;
       state.episodes = [{ episode_number: 1, name: '' }];
       state.episode = 1;
-      el('seasonSelect').innerHTML = '<option value="1">Season 1</option>';
+      el('seasonSelect').innerHTML = '<option value="1">' + t('seasonN', { n: 1 }) + '</option>';
       el('episodeSelect').innerHTML = '<option value="1">1</option>';
       el('episodeSelect').disabled = false;
       el('episodeName').textContent = '';
@@ -1183,25 +1350,40 @@ async function selectItem(listItem, scroll) {
 
 async function pickRandom() {
   const mode = state.mode;
-  const noun = mode === 'tv' ? 'series' : 'movies';
+  const noun = pluralNoun(mode);
   btnPick.disabled = true;
-  btnPick.textContent = 'Loading…';
+  btnPick.textContent = t('loading');
   try {
     const page = Math.floor(Math.random() * 10) + 1;
-    const path = (mode === 'tv' ? '/tv/popular' : '/movie/popular') + '?language=en-US&page=' + page;
+    const path = (mode === 'tv' ? '/tv/popular' : '/movie/popular') + '?page=' + page;
     const data = await api(path);
     const list = (data.results || []).filter((m) => m.poster_path && m.backdrop_path);
-    if (!list.length) throw new Error('No ' + noun + ' found.');
+    if (!list.length) throw new Error(t('noFoundShort', { noun, what: '' }));
     const m = list[Math.floor(Math.random() * list.length)];
     if (state.mode !== mode) return;
     await selectItem(m, true);
-    toast('Picked ' + titleOf(m), 'ok');
+    toast(t('likedTitle', { title: titleOf(m) }), 'ok');
   } catch (e) {
     toast(e.message, 'err');
   } finally {
     btnPick.disabled = false;
-    btnPick.textContent = 'Pick a random ' + (state.mode === 'tv' ? 'series' : 'movie');
+    btnPick.textContent = state.mode === 'tv' ? t('pickRandomSeries') : t('pickRandomMovie');
   }
+}
+
+function setPlayIdle() {
+  btnPlay.disabled = false;
+  btnPlay.textContent = t('play');
+}
+
+function hidePlayer() {
+  btnNextEp.classList.add('hidden');
+  btnNextEp.disabled = true;
+  autoplayWrap.classList.add('hidden');
+  subtitleWrap.classList.add('hidden');
+  clearSubtitleTrack();
+  el('playerCard').classList.add('hidden');
+  if (state.hls) { state.hls.destroy(); state.hls = null; }
 }
 
 async function playStream() {
@@ -1210,8 +1392,10 @@ async function playStream() {
   const tv = state.mode === 'tv';
   const season = state.season || 1;
   const episode = state.episode || 1;
+  const source = SOURCE_LABELS[state.source] ? state.source : 'lookmovie';
+  state.resolving = true;
   btnPlay.disabled = true;
-  btnPlay.innerHTML = '<span class="spinner"></span> Resolving…';
+  btnPlay.innerHTML = '<span class="spinner"></span> ' + t('resolving');
   try {
     const base = await getResolverBase();
     const qs = new URLSearchParams({
@@ -1219,50 +1403,48 @@ async function playStream() {
       title: titleOf(m),
       year: dateOf(m).slice(0, 4),
       type: tv ? 'tv' : 'movie',
+      lang: state.lang,
     });
     if (tv) {
       qs.set('season', String(season));
       qs.set('episode', String(episode));
     }
     if (state.token) qs.set('token', state.token);
-    const res = await fetch(base + '/resolve/lookmovie?' + qs.toString());
+    const res = await fetch(base + '/resolve/' + source + '?' + qs.toString());
     const data = await res.json().catch(() => ({}));
     if (res.status === 401) {
-      btnNextEp.classList.add('hidden');
-      btnNextEp.disabled = true;
-      autoplayWrap.classList.add('hidden');
-      subtitleWrap.classList.add('hidden');
-      clearSubtitleTrack();
-      el('playerCard').classList.add('hidden');
-      if (state.hls) { state.hls.destroy(); state.hls = null; }
-      btnPlay.disabled = false;
-      btnPlay.textContent = '▶ Play stream';
-      forgetToken('That token was not accepted. Enter it again.');
+      hidePlayer();
+      state.resolving = false;
+      setPlayIdle();
+      forgetToken(t('tokenRejected'));
       return false;
     }
-    if (!res.ok) throw new Error(data.detail || 'The resolver returned HTTP ' + res.status + '.');
+    if (!res.ok) throw new Error(data.detail || t('resolverHttp', { status: res.status }));
     if (data.status !== 'success' || !Array.isArray(data.playable_urls) || !data.playable_urls.length) {
-      throw new Error('The resolver returned no stream URLs.');
+      throw new Error(t('resolverNoUrls'));
     }
-    const best = data.playable_urls.slice().sort((a, b) => (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0))[0];
+    const best = data.playable_urls.slice().sort((a, b) => {
+      const byQuality = (parseInt(b.quality) || 0) - (parseInt(a.quality) || 0);
+      if (byQuality) return byQuality;
+      const aHls = String(a.type || '').toLowerCase() === 'hls' ? 1 : 0;
+      const bHls = String(b.type || '').toLowerCase() === 'hls' ? 1 : 0;
+      return bHls - aHls;
+    })[0];
     const epName = (state.episodes.find((ep) => ep.episode_number === episode) || {}).name || '';
+    state.playedSource = source;
+    state.resolving = false;
     attachStream(m, best, base, tv ? {
       season: data.season || season,
       episode: data.episode || episode,
-      title: data.episode_title || epName,
+      title: epName || data.episode_title || '',
     } : null, data.subtitles || []);
     return true;
   } catch (e) {
+    state.resolving = false;
     state.playing = null;
-    btnNextEp.classList.add('hidden');
-    btnNextEp.disabled = true;
-    autoplayWrap.classList.add('hidden');
-    subtitleWrap.classList.add('hidden');
-    clearSubtitleTrack();
-    el('playerCard').classList.add('hidden');
-    toast('No stream: ' + e.message, 'err');
-    btnPlay.disabled = false;
-    btnPlay.textContent = '▶ Play stream';
+    hidePlayer();
+    toast(t('noStream', { msg: e.message }), 'err');
+    setPlayIdle();
     return false;
   }
 }
@@ -1273,15 +1455,15 @@ function validLangCode(code) {
 
 function languageName(code) {
   try {
-    const names = new Intl.DisplayNames([navigator.language || 'en'], { type: 'language' });
+    const names = new Intl.DisplayNames([state.lang === 'de' ? 'de' : 'en'], { type: 'language' });
     return names.of(code) || '';
   } catch (e) {
     return '';
   }
 }
 
-// LookMovie mixes real language codes and language names as iso_code, and
-// lists some languages twice. Normalize both so each language appears once.
+// Sources mix real language codes and language names as iso_code, and
+// list some languages twice. Normalize both so each language appears once.
 function normalizeSubtitle(sub) {
   const lang = String(sub.language || '').trim();
   const rawCode = String(sub.iso_code || '').trim();
@@ -1292,7 +1474,7 @@ function normalizeSubtitle(sub) {
     label = lang;
   } else {
     const name = languageName(code || lang);
-    label = name || (code || lang).toUpperCase() || 'Unknown';
+    label = name || (code || lang).toUpperCase() || t('unknown');
   }
   return {
     language: lang,
@@ -1357,7 +1539,7 @@ function populateSubtitles(subtitles, base) {
   subtitleSelect.innerHTML = '';
   const off = document.createElement('option');
   off.value = '';
-  off.textContent = 'Off';
+  off.textContent = t('off');
   subtitleSelect.appendChild(off);
   for (const sub of state.subtitles) {
     const option = document.createElement('option');
@@ -1380,6 +1562,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   btnNextEp.classList.add('hidden');
   btnNextEp.disabled = true;
   autoplayWrap.classList.add('hidden');
+  el('sourcePill').textContent = SOURCE_LABELS[state.playedSource || state.source] || SOURCE_LABELS.lookmovie;
   // Remember which episode is playing, so the next-episode button can follow it.
   state.playing = episodeInfo ? {
     showId: movie.id,
@@ -1400,11 +1583,14 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   if (stream.proxy_url && state.token) src += '&token=' + encodeURIComponent(state.token);
   const a = document.createElement('a');
   a.href = src;
-  a.textContent = 'Stream URL';
+  a.textContent = t('openStream');
   a.target = '_blank';
   a.rel = 'noopener';
   a.style.color = 'var(--accent)';
-  el('playerFoot').append('Source: ', a, ' · Quality: ' + (stream.quality || 'HD'), stream.proxy_url ? ' · via your resolver' : '');
+  el('playerFoot').append(
+    t('source') + ': ', a, ' · ' + t('quality') + ': ' + (stream.quality || 'HD'),
+    stream.proxy_url ? ' · ' + t('viaResolver') : ''
+  );
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   if (state.hls) { state.hls.destroy(); state.hls = null; }
@@ -1412,15 +1598,25 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   video.load();
   populateSubtitles(subtitles, base);
 
+  const isMp4 = String(stream.type || '').toLowerCase() === 'mp4'
+    || (!stream.type && /\.mp4(\?|$)/i.test(String(stream.url || src)));
+  if (isMp4) {
+    video.src = src;
+    video.play().catch(() => {});
+    toast(t('streamLoaded'), 'ok');
+    setPlayIdle();
+    updateNextButton();
+    return;
+  }
+
   if (window.Hls && Hls.isSupported()) {
     state.hls = new Hls({ startLevel: -1 });
     state.hls.loadSource(src);
     state.hls.attachMedia(video);
     state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
       video.play().catch(() => {});
-      toast('Stream loaded.', 'ok');
-      btnPlay.disabled = false;
-      btnPlay.textContent = '▶ Play stream';
+      toast(t('streamLoaded'), 'ok');
+      setPlayIdle();
       updateNextButton();
     });
     // Small hiccups heal themselves. Only a fatal error stops playback.
@@ -1428,26 +1624,27 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
       if (!d.fatal) return;
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR) { state.hls.startLoad(); return; }
       if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hls.recoverMediaError(); return; }
-      toast('Stream error: ' + (d.details || 'unknown'), 'err');
+      toast(t('streamError', { detail: d.details || 'unknown' }), 'err');
     });
   } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
     video.src = src;
     video.play().catch(() => {});
-    btnPlay.disabled = false;
-    btnPlay.textContent = '▶ Play stream';
+    setPlayIdle();
     updateNextButton();
   } else {
-    toast('This browser cannot play the stream.', 'err');
-    btnPlay.disabled = false;
-    btnPlay.textContent = '▶ Play stream';
+    toast(t('cannotPlay'), 'err');
+    setPlayIdle();
   }
 }
 
 function setMode(mode) {
   if (state.mode === mode) return;
   state.mode = mode;
+  if (mode === 'movie' && state.source === 'sto') setSource('lookmovie');
   state.movies = [];
   state.page = 1;
+  state.total = 0;
+  state.totalPages = 1;
   state.view = 'popular';
   state.query = '';
   state.genreId = null;
@@ -1476,37 +1673,37 @@ function setMode(mode) {
   tabTv.classList.toggle('active', tv);
   tabMovie.setAttribute('aria-selected', String(!tv));
   tabTv.setAttribute('aria-selected', String(tv));
-  btnPick.textContent = tv ? 'Pick a random series' : 'Pick a random movie';
-  el('btnAnother').textContent = tv ? 'Another series' : 'Another movie';
-  el('gridTitle').textContent = tv ? 'Popular series' : 'Popular movies';
-  el('heroTitle').textContent = tv ? 'Loading series…' : 'Loading movies…';
-  el('heroOverview').textContent = tv
-    ? 'The page is fetching popular series from TMDB.'
-    : 'The page is fetching popular movies from TMDB.';
+  btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
+  el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
+  el('gridTitle').textContent = tv ? t('popularSeries') : t('popularMovies');
+  el('heroTitle').textContent = tv ? t('loadingSeries') : t('loadingMovies');
+  el('heroOverview').textContent = tv ? t('browseLoadingSeries') : t('browseLoadingMovies');
   el('heroFacts').innerHTML = '';
   el('heroTags').innerHTML = '';
   el('heroBg').style.backgroundImage = 'none';
   el('heroPoster').innerHTML = '<div class="skel" style="width:100%;height:100%;border-radius:0;"></div>';
   btnPlay.disabled = true;
-  btnPlay.textContent = '▶ Play stream';
+  btnPlay.textContent = t('play');
   searchInput.value = '';
   updateBrowseControls();
   renderGenreChips();
-  loadGenres(mode);
-  loadPage(1);
+  if (state.started) {
+    loadGenres(mode);
+    loadPage(1);
+  }
 }
 
 function updateBrowseControls() {
   const tv = state.mode === 'tv';
   el('btnClear').classList.toggle('hidden', !(state.query || state.genreId));
-  searchInput.placeholder = tv ? 'Search series by title…' : 'Search movies by title…';
-  searchInput.setAttribute('aria-label', tv ? 'Search series by title' : 'Search movies by title');
+  searchInput.placeholder = t(tv ? 'searchPlaceholderSeries' : 'searchPlaceholderMovie');
+  searchInput.setAttribute('aria-label', t(tv ? 'searchAriaSeries' : 'searchAriaMovie'));
 }
 
 function renderGenreChips() {
   genreRow.innerHTML = '';
   const list = Array.isArray(state.genres[state.mode]) ? state.genres[state.mode] : [];
-  const options = [{ id: null, name: 'All genres' }].concat(list);
+  const options = [{ id: null, name: t('allGenres') }].concat(list);
   for (const g of options) {
     const active = g.id == null ? !state.genreId : state.genreId === g.id;
     const chip = document.createElement('button');
@@ -1523,7 +1720,7 @@ async function loadGenres(mode) {
   if (Array.isArray(state.genres[mode])) return;
   try {
     const kind = mode === 'tv' ? 'tv' : 'movie';
-    const data = await api('/genre/' + kind + '/list?language=en-US');
+    const data = await api('/genre/' + kind + '/list');
     state.genres[mode] = Array.isArray(data.genres) ? data.genres : [];
   } catch (e) {
     state.genres[mode] = [];
@@ -1535,14 +1732,15 @@ function applyView() {
   state.movies = [];
   state.page = 1;
   state.total = 0;
+  state.totalPages = 1;
   loadToken++;
   state.loading = false;
   const msg = state.view === 'search'
-    ? 'Searching for "' + state.query + '"…'
+    ? t('searchFor', { q: state.query })
     : state.view === 'genre'
-      ? 'Loading ' + state.genreName + ' ' + pluralNoun() + '…'
-      : 'The page is fetching popular ' + pluralNoun() + ' from TMDB.';
-  resetHero('Loading…', msg);
+      ? t('loadingGenre', { genre: state.genreName, noun: pluralNoun() })
+      : t('fetchingPopular', { noun: pluralNoun() });
+  resetHero(t('loading'), msg);
   updateBrowseControls();
   renderGenreChips();
   loadPage(1);
@@ -1552,7 +1750,7 @@ function runSearch(e) {
   if (e) e.preventDefault();
   const q = searchInput.value.trim();
   if (!q) {
-    toast('Enter a movie or series title.', 'err');
+    toast(t('enterTitle'), 'err');
     searchInput.focus();
     return;
   }
@@ -1582,8 +1780,75 @@ function clearBrowse() {
   searchInput.focus();
 }
 
+function setSource(src) {
+  if (!SOURCE_LABELS[src]) return;
+  state.source = src;
+  try { localStorage.setItem('syco23:source', src); } catch (e) {}
+  sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
+    const on = btn.dataset.source === src;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', String(on));
+  });
+  // s.to has series only: switch the page to Series when it is picked.
+  if (src === 'sto' && state.mode !== 'tv') setMode('tv');
+}
+
+function applyLanguage() {
+  document.documentElement.lang = state.lang;
+  document.title = t('pageTitle');
+  document.querySelectorAll('[data-i18n]').forEach((node) => {
+    node.textContent = t(node.getAttribute('data-i18n'));
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((node) => {
+    node.setAttribute('placeholder', t(node.getAttribute('data-i18n-placeholder')));
+  });
+  document.querySelectorAll('[data-i18n-aria]').forEach((node) => {
+    node.setAttribute('aria-label', t(node.getAttribute('data-i18n-aria')));
+  });
+  document.querySelectorAll('[data-i18n-title]').forEach((node) => {
+    node.setAttribute('title', t(node.getAttribute('data-i18n-title')));
+  });
+  langEn.classList.toggle('active', state.lang === 'en');
+  langDe.classList.toggle('active', state.lang === 'de');
+  langEn.setAttribute('aria-pressed', String(state.lang === 'en'));
+  langDe.setAttribute('aria-pressed', String(state.lang === 'de'));
+  btnPick.textContent = state.mode === 'tv' ? t('pickRandomSeries') : t('pickRandomMovie');
+  el('btnAnother').textContent = state.mode === 'tv' ? t('anotherSeries') : t('anotherMovie');
+  updateBrowseControls();
+  renderGenreChips();
+  if (state.resolving) {
+    btnPlay.innerHTML = '<span class="spinner"></span> ' + t('resolving');
+  } else {
+    btnPlay.textContent = t('play');
+  }
+  if (state.current && state.current.id) {
+    renderHeroFacts(state.current);
+    if (!state.current.overview) el('heroOverview').textContent = t('noOverview');
+  } else if (!state.loading) {
+    el('gridTitle').textContent = viewLabel();
+    updateMoreButton();
+  }
+}
+
+function setLang(lang) {
+  if (lang !== 'de' && lang !== 'en') return;
+  if (state.lang === lang) return;
+  state.lang = lang;
+  try { localStorage.setItem('syco23:lang', lang); } catch (e) {}
+  applyLanguage();
+  if (!state.started) return;
+  state.genres = { movie: null, tv: null };
+  loadGenres(state.mode);
+  applyView();
+}
+
 tabMovie.addEventListener('click', () => setMode('movie'));
 tabTv.addEventListener('click', () => setMode('tv'));
+langEn.addEventListener('click', () => setLang('en'));
+langDe.addEventListener('click', () => setLang('de'));
+sourceSwitch.querySelectorAll('.switch-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setSource(btn.dataset.source));
+});
 el('seasonSelect').addEventListener('change', (e) => {
   if (state.current && state.mode === 'tv') loadSeason(state.current.id, parseInt(e.target.value, 10) || 1);
 });
@@ -1607,7 +1872,7 @@ el('tokenForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const value = tokenInput.value.trim();
   if (!value) {
-    tokenError.textContent = 'Enter the access token.';
+    tokenError.textContent = t('tokenRequired');
     tokenInput.focus();
     return;
   }
@@ -1627,12 +1892,16 @@ btnPlay.addEventListener('click', playStream);
 btnMore.addEventListener('click', () => loadPage(state.page + 1));
 el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 
+setSource(state.source);
+applyLanguage();
+
 if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
-  el('heroTitle').textContent = 'Add a TMDB key to load movies';
-  el('heroOverview').textContent = 'Set LOCAL_TMDB_API_KEY in this file when you open it from disk.';
+  el('heroTitle').textContent = t('fileTitle');
+  el('heroOverview').textContent = t('fileOverview');
 } else {
   getResolverBase().then(() => {
     if (state.authRequired && !state.token) showTokenGate();
+    state.started = true;
     updateBrowseControls();
     renderGenreChips();
     loadGenres(state.mode);

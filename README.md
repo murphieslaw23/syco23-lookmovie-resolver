@@ -1,18 +1,33 @@
 # syco23-lookmovie-resolver
-SYCO23 random movie and series stream frontend and LookMovie HLS resolver backend
+SYCO23 random movie and series stream frontend with LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV stream resolvers
 
-## Two parts
+## Structure
 
-- `public/index.html` — the movie and series page (Movies/Series switch, search
-  box, genre filters, season and episode pickers, subtitle menu). Vercel serves
-  it and the `/api` function.
-- `api/index.py` — the Vercel function. It resolves LookMovie streams through the
-  current LookMovie API (`lmscript.xyz`) and proxies the stream with signed
-  links. Routes: `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,
-  `/api/stream/proxy` (also at `/stream/proxy`).
+- `public/index.html` — the movie and series page (source switch LookMovie /
+  Skonflix / s.to / WatchLuna / Koddo / StreamXTV, EN / GER language toggle,
+  Movies/Series switch, search box, genre filters, season and episode pickers,
+  subtitle menu). Vercel serves it and the `/api` function.
+- `api/_resolvers.py` — the shared resolver code. It resolves streams through
+  LookMovie (`lmscript.xyz`), Skonflix (its watch player → Punkflix HLS), s.to
+  (`serienstream.to` → VOE), WatchLuna / Koddo (shared Cine catalog and
+  Glendale player), and StreamXTV (its catalog API and FrameX TV players).
+- `api/_backend_shared.py` — the shared backend helpers. It holds the source
+  table (query defaults and validation rules), the resolve query dependency,
+  access-token check, resolver dispatch, stream proxy transport, TMDB query
+  helper, health payload and answer shaping. Both backends import both shared
+  files; each keeps its own cache and proxy authorization.
+- `api/index.py` — the Vercel function. It serves these routes, proxies the
+  stream with signed links, and adds `proxy_url` fields to the resolver answers.
+  Routes:
+  `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,
+  `/api/resolve/skonflix`, `/api/resolve/sto`, `/api/resolve/watchluna`,
+  `/api/resolve/koddo`, `/api/resolve/streamxtv`, `/api/stream/proxy` (also at
+  `/stream/proxy`).
   `/api/resolve/lookmovie?tmdb_id=1396&title=Breaking+Bad&year=2008&type=tv&season=1&episode=1`
   resolves a series episode; `type=movie` (the default) resolves a movie.
-- `syco23-resolver/` — the same resolver as a local FastAPI app (Docker).
+- `syco23-resolver/` — the local FastAPI app (Docker). It imports both shared
+  modules and keeps its own routes, cache, stream allowlist and proxy link
+  builder.
 
 ## Playback
 
@@ -59,6 +74,86 @@ more** fetches the next page. Playback still resolves the chosen title through
 LookMovie. Switching between Movies and Series clears the search and genre
 filter for the new mode.
 
+## Sources
+
+Pick the source in the top bar of the page. The choice is saved in the browser.
+
+- **LookMovie** (default) — `GET /resolve/lookmovie?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en|de`.
+  See the sections above and `syco23-resolver/README.md`. In German mode the
+  page sends German titles; the resolver asks TMDB for the English title
+  (`en-US`) and searches LookMovie with it.
+- **Skonflix** — `GET /resolve/skonflix?tmdb_id=…&type=movie|tv&season=…&episode=…&lang=en|de`.
+  The resolver asks the Skonflix watch player (`watch.skonflix.com`) for the
+  stream by TMDB ID. The player's first working source is Punkflix
+  (`punkflix.net/movie/{id}.json`, `/tv/{id}/{season}/{episode}.json`), which
+  returns an HLS link and subtitle tracks. Flikhub and Vidgold are fallbacks.
+  A `title` also works when there is no TMDB ID: the resolver looks the title up on TMDB to get the ID (this needs a working TMDB key).
+- **s.to** — `GET /resolve/sto?title=…&year=…&season=…&episode=…&lang=de|en`.
+  `s.to` does not resolve in DNS, so the resolver uses its mirror
+  `https://serienstream.to`. It finds the series page, opens
+  `/serie/{slug}/staffel-{season}/episode-{episode}`, picks a `[data-play-url]`
+  link (VOE only, because Doodstream is Cloudflare-protected), follows the
+  redirect to the VOE embed (when `/r` answers with its iframe bridge, the
+  resolver posts the page's player-prepare form and reads the host URL from
+  the answer), decodes the player data and returns the HLS link.
+  s.to is a German site. `lang=en` prefers the English audio label, `lang=de`
+  (default) prefers German; if the preferred label is missing, any VOE link is
+  used. s.to has series only: `/resolve/sto` returns HTTP 400 for other types,
+  and the page switches to Series when s.to is picked. In English mode the page
+  sends the English TMDB title, so the resolver asks TMDB for the German title
+  (`de-DE`) to find the s.to page; in German mode it uses the German title
+  directly.
+
+- **WatchLuna** (default `lang=en`) and **Koddo** (default `lang=de`) —
+  `GET /resolve/watchluna?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en|de`
+  and the same for `/resolve/koddo` (default `lang=de`). Both sites share one
+  Cine catalog, title IDs and Glendale player. `watchluna.com` answers server
+  requests with a Cloudflare challenge, so the resolver uses the shared API at
+  `https://koddo.to` for both. It finds the title ID by search, checks the
+  decoded `embed_ref` against the TMDB ID, checks the player-gate status and
+  keeps gate cookies, solves the player-gate proof of work when needed, warms
+  the stream list on the grant's edge host, and returns direct HLS (prefer
+  Magnum, then the highest quality) or MP4 links. The page opens WatchLuna movie
+  and series pages under   `https://watchluna.com` and Koddo pages under `https://koddo.to`. Both sources
+  accept movies and series and follow the page's EN / GER toggle (`lang=en|de`). The stream proxy
+  sends the Koddo `Origin` and `Referer` for the edge host.
+- **StreamXTV** (English) — `GET /resolve/streamxtv?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en`.
+  `streamxtv.cloud` lists movies and series with TMDB IDs through
+  `api.streamxtv.pro/api`. The resolver loads the title details (and the season
+  episode names), then asks the site's default ad-free player service
+  (`api.framextv.pro/api/stream`, FrameX TV) for the stream. When a provider
+  fails, it tries the next available provider. It returns the HLS playlist
+  through the FrameX proxy and the subtitle tracks. StreamXTV is an English
+  source with movies and series. If TMDB cannot find a title, the resolver
+  falls back to StreamXTV's own search API. The stream proxy sends the FrameX
+  `Origin` and `Referer` headers.
+
+The base URLs can be changed in the environment: `STO_BASE`
+(default `https://serienstream.to`), `SKONFLIX_BASE`, `PUNKFLIX_BASE`,
+`FLIKHUB_BASE`, `VIDGOLD_BASE`, `KODDO_BASE` (default `https://koddo.to`,
+shared Cine API) and `WATCHLUNA_BASE` (default `https://watchluna.com`, used
+for WatchLuna page links). StreamXTV uses `STREAMXTV_BASE` (default
+`https://streamxtv.cloud`), `STREAMXTV_API` (default
+`https://api.streamxtv.pro/api`), `FRAMEXTV_API` (default
+`https://api.framextv.pro`), `FRAMEXTV_ORIGIN` (default
+`https://framextv.pro`) and `STREAMXTV_BUDGET_SECONDS` (total time budget for
+one StreamXTV resolve, default 24 seconds).
+
+## Language toggle (EN / GER)
+
+The top bar has an EN / GER switch. It changes the page labels and the TMDB
+language. Every TMDB request from the page has `language=en-US` or
+`language=de-DE`, so titles, overviews, genres, episode names and search
+results follow the switch. Requests through the backend proxy also carry
+`lang=en|de`; the proxy maps `lang` to the TMDB language and uses it over a
+conflicting `language` tag. In direct file mode the browser calls TMDB itself
+with the same `language` and the local API key. The resolver uses `lang` for
+its own TMDB lookups and keeps one cache entry per language. `lang` is also the
+audio language passed to s.to. StreamXTV is an English catalog; its resolver
+keeps one cache entry per `lang` but returns its English title and streams.
+The choice is saved in the browser. Switching language reloads the current
+list in the new language.
+
 ## Access token
 
 Set `ACCESS_TOKEN` in the Vercel project (Production) and redeploy to require a
@@ -72,9 +167,16 @@ not set (the local resolver default), the resolver stays open.
 ## Deployment
 
 - The Vercel project `syco23-lookmovie-resolver` is linked to this GitHub
-  repository. A push to `main` deploys `public/index.html` and the FastAPI
-  function `api/index.py` (routes under `/api`, plus `/resolve/lookmovie` and
+  repository. A push to `main` deploys `public/index.html`, the shared
+  `api/_resolvers.py` and `api/_backend_shared.py` modules and the FastAPI
+  function `api/index.py` (routes
+  under `/api`, plus `/resolve/lookmovie`, `/resolve/skonflix`, `/resolve/sto`,
+  `/resolve/watchluna`, `/resolve/koddo`, `/resolve/streamxtv` and
   `/stream/proxy` rewrites).
+- The Docker build uses the repository root as its build context, so the image
+  can copy both shared modules next to the local app. `docker-compose.yml` sets
+  this automatically. For Fly, run `fly deploy --config syco23-resolver/fly.toml`
+  from the repository root.
 - Set `LOOKMOVIE_PROXY` in the Vercel project (Settings → Environment Variables,
   Production) and redeploy. `/api/health` shows `"proxy": true` when it is set.
 - One proxy is used for the LookMovie API and for the stream CDN. The exit IP

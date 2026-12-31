@@ -1,8 +1,9 @@
 app = "syco23-lookmovie-resolver"
 primary_region = "fra"
 
+# Run from the repository root: fly deploy --config syco23-resolver/fly.toml
 [build]
-  dockerfile = "Dockerfile"
+  dockerfile = "syco23-resolver/Dockerfile"
 
 [env]
   PORT = "8000"

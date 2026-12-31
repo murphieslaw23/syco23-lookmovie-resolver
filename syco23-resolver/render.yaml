@@ -4,7 +4,7 @@ services:
   env: docker
   plan: starter
   region: frankfurt
-  dockerfilePath: ./Dockerfile
+  dockerfilePath: ./syco23-resolver/Dockerfile
   dockerContext: .
   healthCheckPath: /health
   envVars:

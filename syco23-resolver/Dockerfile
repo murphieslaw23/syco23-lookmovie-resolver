@@ -2,10 +2,12 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY syco23-resolver/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY syco23-resolver/app.py .
+COPY api/_resolvers.py ./_resolvers.py
+COPY api/_backend_shared.py ./_backend_shared.py
 
 EXPOSE 8000
 

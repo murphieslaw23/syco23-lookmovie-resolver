@@ -1,8 +1,11 @@
 # SYCO23 — LookMovie Stream Resolver
 
 FastAPI app that turns a movie title or a series episode (season and episode
-number, or a TMDB ID) into a real LookMovie HLS stream URL. It also serves the
-frontend, so the page and the stream calls share one origin.
+number, or a TMDB ID) into a real HLS stream URL from LookMovie, Skonflix,
+s.to, WatchLuna, Koddo or StreamXTV. It imports the shared modules
+`../api/_resolvers.py` and `../api/_backend_shared.py`, the same files the
+Vercel function uses. It also serves the frontend, so the page and the stream
+calls share one origin.
 
 ## Why run it at home
 
@@ -39,12 +42,15 @@ resolver open.
    ```
 
 4. Open <http://localhost:8000> in your browser.
-5. Search for a title or pick a genre chip to browse. Pick a movie and press
-   **Play stream**. Or pick a series, choose a season and an episode, and press
-   **Play stream**.
+5. Search for a title or pick a genre chip to browse. Pick a source in the top
+   bar (LookMovie, Skonflix, s.to, WatchLuna, Koddo or StreamXTV) and the
+   language (EN or GER). Pick a movie
+   and press **Play stream**. Or pick a series, choose a season and an episode,
+   and press **Play stream**.
 
 The page comes from `../public` and is mounted read-only into the container, so
-page edits show up after a reload.
+page edits show up after a reload. The Compose file builds from the repository
+root so the image can copy the shared modules.
 
 ## Quick start without Docker
 
@@ -69,9 +75,18 @@ Then open <http://localhost:8000>.
 
 - `GET /` — the movie and series page
 - `GET /health` — health check
-- `GET /api/tmdb/<path>` — TMDB proxy (keeps the API key on this machine)
-- `GET /resolve/lookmovie?title=Fight%20Club&year=1999&tmdb_id=550` — resolve movie streams
-- `GET /resolve/lookmovie?title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1` — resolve a series episode
+- `GET /api/tmdb/<path>?lang=de` — TMDB proxy (keeps the API key on this machine); `lang=en|de` sets the TMDB language to `en-US` / `de-DE`
+- `GET /resolve/lookmovie?title=Fight%20Club&year=1999&tmdb_id=550&lang=en` — resolve movie streams
+- `GET /resolve/lookmovie?title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1&lang=en` — resolve a series episode
+- `GET /resolve/skonflix?tmdb_id=550&type=movie&lang=en` — resolve through Skonflix (movie)
+- `GET /resolve/skonflix?tmdb_id=1396&type=tv&season=1&episode=1&lang=en` — resolve through Skonflix (series episode)
+- `GET /resolve/sto?title=Dark&year=2017&season=1&episode=1&lang=de` — resolve through s.to (series only)
+- `GET /resolve/watchluna?tmdb_id=550&type=movie&lang=en` — resolve through WatchLuna (movie)
+- `GET /resolve/watchluna?tmdb_id=1396&type=tv&season=1&episode=1&lang=en` — resolve through WatchLuna (series episode)
+- `GET /resolve/koddo?tmdb_id=550&type=movie&lang=de` — resolve through Koddo (movie)
+- `GET /resolve/koddo?title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1&lang=de` — resolve through Koddo (series episode)
+- `GET /resolve/streamxtv?tmdb_id=550&type=movie&lang=en` — resolve through StreamXTV (movie)
+- `GET /resolve/streamxtv?title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1&lang=en` — resolve through StreamXTV (series episode)
 - `GET /stream/proxy?url=<cdn url>` — stream proxy (see below)
 - `DELETE /cache/clear` — drop cached stream links
 
@@ -94,6 +109,75 @@ A successful answer looks like this:
 }
 ```
 
+## Skonflix, s.to, WatchLuna, Koddo and StreamXTV
+
+Pick the source in the top bar of the page. The page passes `lang=en|de` from
+the EN / GER toggle to all resolvers. The resolvers use it for their TMDB
+lookups (`en-US` / `de-DE`) and for the s.to audio choice. Cache entries are per
+language. LookMovie lists English titles, so in German mode the resolver asks
+TMDB for the English title (`en-US`) and uses it for the LookMovie search.
+
+- **Skonflix** (`watch.skonflix.com`) — the resolver asks the watch player for
+the stream by TMDB ID. Its first working source is Punkflix
+(`/movie/{id}.json`, `/tv/{id}/{season}/{episode}.json`), which returns an HLS
+link and VTT subtitles. Flikhub and Vidgold are fallbacks when Punkflix fails.
+- **s.to** — `s.to` fails in DNS, so the resolver uses `https://serienstream.to`.
+  It finds the series page (direct slug guess plus suggest API and site search),
+  opens `/serie/{slug}/staffel-{season}/episode-{episode}`, takes the VOE
+  `[data-play-url]` links (Doodstream is Cloudflare-protected and skipped),
+  follows `/r?t=…` to the VOE embed (when `/r` answers with its iframe bridge,
+  the resolver posts the page's player-prepare form with the CSRF token and `t`
+  and reads the host URL from the answer), decodes its player data and returns
+  the HLS   link. `lang=de` prefers the German audio label, `lang=en` prefers English,
+  and any VOE link is the fallback. s.to has series only: `/resolve/sto`
+  returns HTTP 400 for other types, and the page switches to Series when s.to
+  is picked. In English mode the resolver asks TMDB for the German series
+  title (`de-DE`) to match the s.to page; in German mode it uses the German
+  title directly.
+
+- **WatchLuna** (default `lang=en`) and **Koddo** (default `lang=de`) — both sites share one Cine
+  catalog, title IDs and Glendale player. `watchluna.com` answers server requests
+  with a Cloudflare challenge, so the resolver uses the shared API at
+  `https://koddo.to` for both sites. It searches `/v1/search/{title}?lang=en|de`,
+  loads the movie or series detail, decodes `embed_ref` to check the TMDB ID,
+  checks `/api/player-gate/status` (with saved gate cookies), solves the PoW
+  player gate at `/api/player-gate/wait` when needed, warms the stream list on
+  the grant's edge host (`/c/v2/{grant}/warm`) and returns direct HLS links
+  (Magnum first, then the highest quality) or MP4 links. It accepts movies and
+  series, follows `lang=en|de`, and uses `season` and `episode` for series. The stream proxy sends the
+  Koddo `Origin` and `Referer` headers to the edge host.   `play_page` uses the
+  WatchLuna or Koddo site URL.
+- **StreamXTV** (`streamxtv.cloud`, English) — the resolver loads the title
+  details from `api.streamxtv.pro/api` (and the season episode names for
+  series), then asks the site's default ad-free player service
+  (`api.framextv.pro/api/stream`, FrameX TV) for the stream, trying the next
+  available provider when one fails. It returns the HLS playlist through the
+  FrameX proxy and the subtitle tracks. The stream proxy sends the FrameX
+  `Origin` and `Referer` headers. If TMDB cannot find a title, the resolver
+  falls back to StreamXTV's own search API. StreamXTV is an English source
+  with movies and series.
+
+Base URLs can be changed with `STO_BASE`, `SKONFLIX_BASE`, `PUNKFLIX_BASE`,
+`FLIKHUB_BASE`, `VIDGOLD_BASE`, `KODDO_BASE` (default `https://koddo.to`,
+shared Cine API) and `WATCHLUNA_BASE` (default `https://watchluna.com`, used
+for WatchLuna page links). StreamXTV uses `STREAMXTV_BASE` (default
+`https://streamxtv.cloud`), `STREAMXTV_API` (default
+`https://api.streamxtv.pro/api`), `FRAMEXTV_API` (default
+`https://api.framextv.pro`), `FRAMEXTV_ORIGIN` (default
+`https://framextv.pro`) and `STREAMXTV_BUDGET_SECONDS` (total time budget for
+one StreamXTV resolve, default 24 seconds).
+
+## Language toggle
+
+The EN / GER switch in the top bar changes the page language, the TMDB content
+language (`en-US` / `de-DE`), the s.to audio preference and the WatchLuna /
+Koddo content language. StreamXTV is an English source; the switch still sets
+the page and TMDB language. The page builds
+every TMDB request through one helper that adds `language` from the switch and
+`lang` for the backend proxy (`api_key` when the page calls TMDB directly from
+disk). `/api/tmdb/<path>?lang=en|de` also applies it on the server, and the
+resolver routes take `lang=en|de` for their TMDB lookups.
+
 ## Stream proxy
 
 The resolver reads the stream for the browser. The page loads `/stream/proxy`,
@@ -101,7 +185,7 @@ not the CDN. The proxy sends a browser `User-Agent`, `Origin` and `Referer`,
 rewrites the playlist, and passes the video parts with byte ranges. The browser
 only talks to your machine.
 
-The proxy only fetches hosts that a `/resolve/lookmovie` answer gave it. It
+The proxy only fetches hosts that a `/resolve/...` answer gave it. It
 refuses IP addresses and bare host names, so it cannot reach your local network.
 It also sends video parts as they arrive, so a big file never sits in memory.
 Subtitle files use the same proxy (`subtitles[].proxy_url`), so captions also
