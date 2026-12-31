@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "product": "CINEWIRE",
+  "brandVisibility": "CINEWIRE only; no SYCO23 affiliation in public-facing output",
+  "assets": [
+    {
+      "id": "cinewire-brand-identity-sheet-v1",
+      "name": "CINEWIRE-brand-identity-sheet-v1.png",
+      "type": "image/png",
+      "purpose": "Initial CINEWIRE identity contact sheet: wordmark, app icon, favicon and UI glyph concepts",
+      "source": {
+        "provider": "Picsart",
+        "model": "gpt-image-2.6-sunburst",
+        "jobId": "2a6a9c59-46dc-4809-b192-ffa2cf13c3ec",
+        "picsartDriveUid": "62d90976-0040-48d4-9f71-f9a03d14f28e",
+        "folderUid": "f58fedde-514c-436e-b4a8-15823e18b36d",
+        "folderPath": "CINEWIRE/Brand",
+        "url": "https://gcdn.picsart.com/pipeline-output/3fbf976c-da2e-4bc0-aa19-c98b01e453f0.png",
+        "generatedAt": "2026-12-31"
+      },
+      "media": {
+        "width": 2048,
+        "height": 2048,
+        "bytes": 2557881,
+        "contentType": "image/png"
+      },
+      "status": "review_pending",
+      "qa": {
+        "verdict": "not_reviewed",
+        "reason": "Image bytes were not accessible to the current runtime for visual inspection. Metadata-only checks are not sufficient for approval.",
+        "checks": [
+          "wordmark spelling and legibility",
+          "app icon recognizability at small sizes",
+          "favicon silhouette at 16px and 32px",
+          "UI glyph consistency and semantic clarity",
+          "palette adherence: charcoal, warm ivory, muted copper/amber",
+          "absence of SYCO23 or SYSTEM CORRUPT marks",
+          "transparent/solid background and crop integrity"
+        ]
+      },
+      "derivatives": [],
+      "integration": {
+        "status": "blocked_pending_visual_qa",
+        "target": "CINEWIRE frontend public assets"
+      }
+    }
+  ]
+}
