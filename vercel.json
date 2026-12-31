@@ -6,8 +6,12 @@
   },
   "rewrites": [
     {
+      "source": "/health",
+      "destination": "/api/health"
+    },
+    {
       "source": "/resolve/lookmovie",
-      "destination": "/api"
+      "destination": "/api/resolve/lookmovie"
     },
     {
       "source": "/stream/proxy",
