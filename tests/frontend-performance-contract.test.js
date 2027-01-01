@@ -84,3 +84,18 @@ test('session statistics sit outside the ARIA result list', () => {
   assert.match(html, /sessionStatsMount'\)\.replaceChildren\(renderSessionStats\(\)\)/);
   assert.doesNotMatch(html, /gridEl\.appendChild\(renderSessionStats\(\)\)/);
 });
+
+test('public backend metadata and docs use the CINEWIRE product identity', () => {
+  const api = fs.readFileSync(path.join(root, 'api/index.py'), 'utf8');
+  const local = fs.readFileSync(path.join(root, 'syco23-resolver/app.py'), 'utf8');
+  const shared = fs.readFileSync(path.join(root, 'api/_backend_shared.py'), 'utf8');
+  const localReadme = fs.readFileSync(path.join(root, 'syco23-resolver/README.md'), 'utf8');
+
+  assert.match(api, /FastAPI\(title="CINEWIRE Stream Resolver"/);
+  assert.match(local, /FastAPI\(title="CINEWIRE Stream Resolver"/);
+  assert.match(shared, /CINEWIRE — shared FastAPI backend helpers/);
+  assert.match(localReadme, /^# CINEWIRE — Stream Resolver/m);
+  for (const source of [api, local, shared, localReadme]) {
+    assert.doesNotMatch(source, /SYSTEM CORRUPT|SYCO23/);
+  }
+});
