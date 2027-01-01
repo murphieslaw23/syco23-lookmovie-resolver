@@ -1,5 +1,5 @@
 """
-SYCO23 — shared FastAPI backend helpers.
+CINEWIRE — shared FastAPI backend helpers.
 
 Both backends import this module:
 - api/index.py (Vercel function)
