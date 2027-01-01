@@ -1,0 +1,49 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8');
+
+test('HLS.js is not a blocking page-start dependency and is pinned', () => {
+  assert.doesNotMatch(html, /<script[^>]+hls\.js/i);
+  assert.match(html, /HLS_SCRIPT_URL\s*=\s*['"]https:\/\/cdn\.jsdelivr\.net\/npm\/hls\.js@1\.7\.5\/dist\/hls\.min\.js['"]/);
+  assert.match(html, /createScriptLoader\(/);
+});
+
+test('native HLS is checked before loading the HLS.js runtime', () => {
+  const start = html.indexOf('async function attachStream(');
+  const end = html.indexOf('\nfunction setMode(', start);
+  assert.ok(start >= 0 && end > start, 'attachStream should be present');
+  const attach = html.slice(start, end);
+  assert.ok(attach.indexOf("video.canPlayType('application/vnd.apple.mpegurl')") < attach.indexOf('await loadHls()'));
+});
+
+test('playback attempts count once per play request, not per fallback attachment', () => {
+  const playStart = html.indexOf('async function playStream(');
+  const attachStart = html.indexOf('async function attachStream(');
+  const attachEnd = html.indexOf('\nfunction setMode(', attachStart);
+  assert.match(html.slice(playStart, attachStart), /sessionStats\.playbackAttempts\s*\+=\s*1/);
+  assert.doesNotMatch(html.slice(attachStart, attachEnd), /sessionStats\.playbackAttempts\s*\+=/);
+});
+
+test('featured Watchlist label refreshes when the UI language changes', () => {
+  const start = html.indexOf('function applyLanguage()');
+  const end = html.indexOf('\nfunction setLang(', start);
+  assert.ok(start >= 0 && end > start, 'applyLanguage should be present');
+  assert.match(html.slice(start, end), /updateHeroWatchlistButton\(\)/);
+});
+
+test('Watchlist session duration updates while visible and ticker self-cleans on exit', () => {
+  assert.match(html, /function startSessionStatsTicker\(\)/);
+  assert.match(html, /state\.view !== 'watchlist'[\s\S]{0,180}stopSessionStatsTicker\(\)/);
+  assert.match(html, /startSessionStatsTicker\(\);[\s\S]{0,120}if \(!items\.length\)/);
+});
+
+test('mobile layout retains safe-area navigation and compact breakpoints', () => {
+  assert.match(html, /@media \(max-width: 720px\)/);
+  assert.match(html, /@media \(max-width: 520px\)/);
+  assert.match(html, /@media \(max-width: 380px\)/);
+  assert.match(html, /padding-bottom:[^;]*env\(safe-area-inset-bottom\)/);
+  assert.match(html, /mobile-nav \{ position: fixed/);
+});
