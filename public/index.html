@@ -967,6 +967,7 @@
         <h2 id="gridTitle"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Explore movies</h2>
         <span id="gridCount"></span>
       </div>
+      <div id="sessionStatsMount" class="session-stats-mount"></div>
       <div class="grid" id="grid" role="list"></div>
 
       <div class="more-row">
@@ -1122,8 +1123,10 @@ const STRINGS = {
   topTitle: ['Back to the top', 'Nach oben'],
   searchPlaceholderMovie: ['Search movies by title…', 'Filme nach Titel suchen…'],
   searchPlaceholderSeries: ['Search series by title…', 'Serien nach Titel suchen…'],
+  searchPlaceholderAll: ['Search movies and series…', 'Filme und Serien suchen…'],
   searchAriaMovie: ['Search movies by title', 'Filme nach Titel suchen'],
   searchAriaSeries: ['Search series by title', 'Serien nach Titel suchen'],
+  searchAriaAll: ['Search movies and series by title', 'Filme und Serien nach Titel suchen'],
   search: ['Search', 'Suchen'],
   clear: ['Clear', 'Leeren'],
   findAria: ['Find movies and series', 'Filme und Serien finden'],
@@ -1366,6 +1369,9 @@ function stopSessionStatsTicker() {
   if (sessionStatsTicker !== null) {
     clearInterval(sessionStatsTicker);
     sessionStatsTicker = null;
+  }
+  if (state.view !== 'watchlist' && el('sessionStatsMount')) {
+    el('sessionStatsMount').replaceChildren();
   }
 }
 function startSessionStatsTicker() {
@@ -2140,7 +2146,7 @@ function renderWatchlist() {
   setGridTitle(state.lang === 'de' ? 'Deine Merkliste' : 'Your watchlist');
   el('gridCount').textContent = t('watchlistSavedCount', { count: items.length });
   gridEl.innerHTML = '';
-  gridEl.appendChild(renderSessionStats());
+  el('sessionStatsMount').replaceChildren(renderSessionStats());
   startSessionStatsTicker();
   if (!items.length) {
     const empty = document.createElement('p');
@@ -3972,10 +3978,10 @@ function closeSearchPanel(restoreFocus = false) {
   if (restoreFocus) btnSearchToggle.focus();
 }
 function updateBrowseControls() {
-  const tv = state.mode === 'tv';
   el('btnClear').classList.toggle('hidden', !state.query);
-  searchInput.placeholder = t(tv ? 'searchPlaceholderSeries' : 'searchPlaceholderMovie');
-  searchInput.setAttribute('aria-label', t(tv ? 'searchAriaSeries' : 'searchAriaMovie'));
+  // Search always uses TMDB /search/multi, independent of the browse tab.
+  searchInput.placeholder = t('searchPlaceholderAll');
+  searchInput.setAttribute('aria-label', t('searchAriaAll'));
   syncSearchToggle();
 }
 
