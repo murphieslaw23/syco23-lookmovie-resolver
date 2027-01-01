@@ -2162,9 +2162,9 @@ function renderWatchlist() {
 function openBrowseMode(mode) {
   const leaving = state.view !== 'popular';
   if (leaving) {
-    stopSessionStatsTicker();
     stopPlayerForNavigation();
     state.view = 'popular';
+    stopSessionStatsTicker();
     state.query = '';
     state.collection = null;
     loadToken++;
@@ -2195,8 +2195,8 @@ function openBrowseMode(mode) {
 function openWatchlist() {
   setDiscoveryVisibility(false);
   if (state.view === 'watchlist') {
-    stopSessionStatsTicker();
     state.view = 'popular';
+    stopSessionStatsTicker();
     el('hero').hidden = false;
     state.query = '';
     state.collection = null;
