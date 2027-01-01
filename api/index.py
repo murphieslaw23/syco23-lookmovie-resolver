@@ -77,8 +77,8 @@ TMDB_CACHE_MAXSIZE = int(os.getenv("TMDB_CACHE_MAXSIZE", "500"))
 _tmdb_cache: TTLCache = TTLCache(maxsize=TMDB_CACHE_MAXSIZE, ttl=TMDB_CACHE_TTL_SECONDS)
 
 # Signs proxy links so a fresh function instance still trusts a link from an
-# earlier resolve. TMDB_API_KEY is a server secret and stays identical across
-# instances, so it doubles as the signing key.
+# earlier resolve. Prefer a dedicated stable PROXY_SECRET; TMDB_API_KEY remains
+# a compatibility fallback when the dedicated secret is not configured.
 PROXY_SECRET = (os.getenv("PROXY_SECRET") or TMDB_API_KEY).strip().encode()
 
 
