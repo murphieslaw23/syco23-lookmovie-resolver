@@ -3,7 +3,7 @@ CINEWIRE — shared FastAPI backend helpers.
 
 Both backends import this module:
 - api/index.py (Vercel function)
-- syco23-resolver/app.py (local FastAPI app, Docker)
+- local FastAPI app (Docker)
 
 It owns the source policy table, the FastAPI resolve-query dependency,
 access-token check, resolver dispatch, stream proxy transport, TMDB query
@@ -45,7 +45,7 @@ from _resolvers import (
     resolve_tv,
 )
 
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
 PLAYLIST_LIMIT = 4 * 1024 * 1024
 URI_ATTR_RE = re.compile(r'(URI=")([^"]+)(")')
@@ -514,7 +514,7 @@ def _health_payload(*, version: str, cache: str) -> Dict[str, Any]:
     """Common health answer for both backends."""
     return {
         "status": "ok",
-        "service": "syco23-lookmovie-resolver",
+        "service": "cinewire-resolver",
         "cache": cache,
         "version": version,
         "tmdb": bool(TMDB_API_KEY),
