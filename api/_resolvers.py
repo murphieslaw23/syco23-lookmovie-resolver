@@ -1,5 +1,5 @@
 """
-SYCO23 — shared stream resolver logic.
+CINEWIRE — shared stream resolver logic.
 
 Both backends import this module:
 - api/index.py (Vercel function)
@@ -29,7 +29,7 @@ import httpx
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
 
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 
 LOOKMOVIE_BASE = os.getenv("LOOKMOVIE_BASE", "https://www.lookmovie2.to").rstrip("/")
 LOOKMOVIE_API = os.getenv("LOOKMOVIE_API", "https://lmscript.xyz").rstrip("/")
@@ -257,15 +257,28 @@ async def _lm_get(
 
 
 def _public_host(host: str) -> bool:
-    """Refuse IP addresses and local names, so the proxy cannot reach local hosts."""
-    if not host or "." not in host:
+    """Reject IP literals and common local-only DNS suffixes.
+
+    This is hostname policy, not DNS pinning: public-looking names are not
+    resolved here, so deployments should treat DNS rebinding as a residual risk.
+    """
+    low = (host or "").strip().lower().rstrip(".")
+    if not low or "." not in low:
         return False
     try:
-        ipaddress.ip_address(host)
+        ipaddress.ip_address(low)
         return False
     except ValueError:
-        low = host.lower()
-        return low != "localhost" and not low.endswith((".local", ".localhost", ".internal"))
+        blocked_suffixes = (
+            ".local",
+            ".localhost",
+            ".internal",
+            ".localdomain",
+            ".home.arpa",
+            ".lan",
+            ".intranet",
+        )
+        return low != "localhost" and not low.endswith(blocked_suffixes)
 
 
 def _attach_proxy_urls(

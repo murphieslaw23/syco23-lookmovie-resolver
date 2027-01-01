@@ -1,4 +1,4 @@
-# SYCO23 — LookMovie Stream Resolver
+# CINEWIRE — Stream Resolver
 
 FastAPI app that turns a movie title or a series episode (season and episode
 number, or a TMDB ID) into a real stream from Torrent, LookMovie, Skonflix,

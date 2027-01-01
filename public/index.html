@@ -967,6 +967,7 @@
         <h2 id="gridTitle"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg>Explore movies</h2>
         <span id="gridCount"></span>
       </div>
+      <div id="sessionStatsMount" class="session-stats-mount"></div>
       <div class="grid" id="grid" role="list"></div>
 
       <div class="more-row">
@@ -1059,10 +1060,11 @@
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+
 <script src="/assets/rail-controller.js"></script>
 <script src="/assets/rail-loaders.js"></script>
 <script src="/assets/explore-hub.js"></script>
+<script src="/assets/dependency-loader.js"></script>
 <script>
 // Deployed builds call TMDB through the server function, so the API key stays on the server.
 // When this file is opened from disk, set LOCAL_TMDB_API_KEY and the browser calls TMDB itself.
@@ -1121,8 +1123,10 @@ const STRINGS = {
   topTitle: ['Back to the top', 'Nach oben'],
   searchPlaceholderMovie: ['Search movies by title…', 'Filme nach Titel suchen…'],
   searchPlaceholderSeries: ['Search series by title…', 'Serien nach Titel suchen…'],
+  searchPlaceholderAll: ['Search movies and series…', 'Filme und Serien suchen…'],
   searchAriaMovie: ['Search movies by title', 'Filme nach Titel suchen'],
   searchAriaSeries: ['Search series by title', 'Serien nach Titel suchen'],
+  searchAriaAll: ['Search movies and series by title', 'Filme und Serien nach Titel suchen'],
   search: ['Search', 'Suchen'],
   clear: ['Clear', 'Leeren'],
   findAria: ['Find movies and series', 'Filme und Serien finden'],
@@ -1329,31 +1333,80 @@ state.resume = (Array.isArray(storedResume) ? storedResume : []).filter((item) =
 const storedHistory = readLocalJson('history', []);
 state.history = (Array.isArray(storedHistory) ? storedHistory : []).filter(isMediaItem);
 const sessionStats = (() => {
-  const defaults = { startedAt: Date.now(), searches: 0, streamStarts: 0, watchlistAdds: 0 };
+  const defaults = { startedAt: Date.now(), searches: 0, playbackAttempts: 0, watchlistAdds: 0 };
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey('session-stats')) || 'null');
-    return saved && typeof saved === 'object'
-      ? { ...defaults, ...saved, startedAt: Number(saved.startedAt) || defaults.startedAt }
-      : defaults;
+    if (!saved || typeof saved !== 'object') return defaults;
+    return {
+      ...defaults,
+      startedAt: Number(saved.startedAt) || defaults.startedAt,
+      searches: Number(saved.searches) || 0,
+      playbackAttempts: Number(saved.playbackAttempts) || 0,
+      watchlistAdds: Number(saved.watchlistAdds) || 0,
+    };
   } catch (e) { return defaults; }
 })();
+let sessionStatsTicker = null;
+function formatSessionDuration() {
+  const elapsed = Math.max(0, Math.floor((Date.now() - sessionStats.startedAt) / 60000));
+  return elapsed < 60 ? elapsed + ' min' : Math.floor(elapsed / 60) + ' h ' + (elapsed % 60) + ' min';
+}
+function refreshSessionStatsDisplay() {
+  const panel = document.querySelector('.session-stats');
+  if (!panel) return;
+  const values = {
+    duration: formatSessionDuration(),
+    searches: sessionStats.searches,
+    playbackAttempts: sessionStats.playbackAttempts,
+    watchlistAdds: sessionStats.watchlistAdds,
+  };
+  Object.entries(values).forEach(([key, value]) => {
+    const target = panel.querySelector('[data-session-stat="' + key + '"]');
+    if (target) target.textContent = String(value);
+  });
+}
+function stopSessionStatsTicker() {
+  if (sessionStatsTicker !== null) {
+    clearInterval(sessionStatsTicker);
+    sessionStatsTicker = null;
+  }
+  if (state.view !== 'watchlist' && el('sessionStatsMount')) {
+    el('sessionStatsMount').replaceChildren();
+  }
+}
+function startSessionStatsTicker() {
+  if (sessionStatsTicker !== null || state.view !== 'watchlist') return;
+  sessionStatsTicker = setInterval(() => {
+    if (state.view !== 'watchlist' || !document.querySelector('.session-stats')) {
+      stopSessionStatsTicker();
+      return;
+    }
+    refreshSessionStatsDisplay();
+  }, 60000);
+}
 function persistSessionStats() {
   try { sessionStorage.setItem(storageKey('session-stats'), JSON.stringify(sessionStats)); } catch (e) {}
+  refreshSessionStatsDisplay();
 }
 function renderSessionStats() {
-  const elapsed = Math.max(0, Math.floor((Date.now() - sessionStats.startedAt) / 60000));
-  const duration = elapsed < 60 ? elapsed + ' min' : Math.floor(elapsed / 60) + ' h ' + (elapsed % 60) + ' min';
   const labels = state.lang === 'de'
-    ? [['Sitzungsdauer', duration], ['Suchanfragen', sessionStats.searches], ['Streams gestartet', sessionStats.streamStarts], ['Merkliste hinzugefügt', sessionStats.watchlistAdds]]
-    : [['Session time', duration], ['Searches', sessionStats.searches], ['Streams started', sessionStats.streamStarts], ['Watchlist additions', sessionStats.watchlistAdds]];
+    ? [['duration', 'Sitzungsdauer'], ['searches', 'Suchanfragen'], ['playbackAttempts', 'Wiedergabeversuche'], ['watchlistAdds', 'Merkliste hinzugefügt']]
+    : [['duration', 'Session time'], ['searches', 'Searches'], ['playbackAttempts', 'Playback attempts'], ['watchlistAdds', 'Watchlist additions']];
+  const values = {
+    duration: formatSessionDuration(),
+    searches: sessionStats.searches,
+    playbackAttempts: sessionStats.playbackAttempts,
+    watchlistAdds: sessionStats.watchlistAdds,
+  };
   const panel = document.createElement('section');
   panel.className = 'session-stats';
   panel.setAttribute('aria-label', state.lang === 'de' ? 'Browser-Sitzungsstatistik' : 'Browser session statistics');
-  labels.forEach(([label, value]) => {
+  labels.forEach(([key, label]) => {
     const item = document.createElement('div');
     item.className = 'session-stat';
     const number = document.createElement('strong');
-    number.textContent = String(value);
+    number.dataset.sessionStat = key;
+    number.textContent = String(values[key]);
     const caption = document.createElement('span');
     caption.textContent = label;
     item.append(number, caption);
@@ -2093,7 +2146,8 @@ function renderWatchlist() {
   setGridTitle(state.lang === 'de' ? 'Deine Merkliste' : 'Your watchlist');
   el('gridCount').textContent = t('watchlistSavedCount', { count: items.length });
   gridEl.innerHTML = '';
-  gridEl.appendChild(renderSessionStats());
+  el('sessionStatsMount').replaceChildren(renderSessionStats());
+  startSessionStatsTicker();
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'empty-msg';
@@ -2110,6 +2164,7 @@ function openBrowseMode(mode) {
   if (leaving) {
     stopPlayerForNavigation();
     state.view = 'popular';
+    stopSessionStatsTicker();
     state.query = '';
     state.collection = null;
     loadToken++;
@@ -2141,6 +2196,8 @@ function openWatchlist() {
   setDiscoveryVisibility(false);
   if (state.view === 'watchlist') {
     state.view = 'popular';
+    stopSessionStatsTicker();
+    el('hero').hidden = false;
     state.query = '';
     state.collection = null;
     searchInput.value = '';
@@ -2209,8 +2266,8 @@ function listPath(page, mode, view, query, collection) {
 
 function resetHero(title, overview) {
   state.current = null;
-  updateHeroWatchlistButton();
   state.currentType = state.mode;
+  updateHeroWatchlistButton();
   state.playing = null;
   stopPlayback();
   btnNextEp.classList.add('hidden');
@@ -3179,6 +3236,8 @@ function applyPendingSeek(video, session) {
 async function playStream(startAt = null) {
   const m = state.current;
   if (!m) return false;
+  sessionStats.playbackAttempts += 1;
+  persistSessionStats();
   // A new play starts a new session. Clear the dead-source memory so a source
   // dropped in an earlier play is tried again. This stays in memory only.
   state.emptySourcesByTitle.clear();
@@ -3406,6 +3465,13 @@ function clearStreamPreloader() {
 // Torrent streams arrive as magnet links. WebTorrent streams the chosen file
 // over WebRTC (P2P over the web); the root service worker (/sw.js) answers the
 // video element's range requests from the page, so no extra software is needed.
+const HLS_SCRIPT_URL = 'https://cdn.jsdelivr.net/npm/hls.js@1.7.5/dist/hls.min.js';
+const loadHls = window.CinewireDependencies.createScriptLoader({
+  src: HLS_SCRIPT_URL,
+  readGlobal: () => window.Hls,
+  createScript: () => document.createElement('script'),
+  appendScript: (script) => document.head.appendChild(script),
+});
 const WEBTORRENT_SCRIPT_URL = '/webtorrent.min.js';
 // With a direct stream waiting as fallback, give the torrent only a short
 // head start; a higher-quality torrent with no fallback gets more time.
@@ -3600,6 +3666,9 @@ function prepareNextStreamCandidate() {
   if (nextIndex < 0 || !state.streamContext) return;
   const candidate = state.streamCandidates[nextIndex];
   const src = streamUrlFor(candidate.stream, state.streamContext.base);
+  const streamType = String(candidate.stream.type || '').toLowerCase();
+  const isHls = streamType === 'hls' || /\.m3u8(?:[?#]|$)/i.test(String(candidate.stream.url || src));
+  if (isHls && !window.Hls && !el('videoPlayer').canPlayType('application/vnd.apple.mpegurl')) return;
   const video = document.createElement('video');
   video.muted = true; video.defaultMuted = true; video.playsInline = true; video.preload = 'metadata';
   video.setAttribute('aria-hidden', 'true'); video.tabIndex = -1;
@@ -3609,13 +3678,11 @@ function prepareNextStreamCandidate() {
   const markUnavailable = () => { if (state.preloadVideo !== video) return; state.failedStreamIndexes.add(nextIndex); clearStreamPreloader(); };
   video.addEventListener('loadedmetadata', markPrepared, { once: true });
   video.addEventListener('error', markUnavailable, { once: true });
-  const streamType = String(candidate.stream.type || '').toLowerCase();
-  const isHls = streamType === 'hls' || /\.m3u8(?:[?#]|$)/i.test(String(candidate.stream.url || src));
-  if (isHls && window.Hls && Hls.isSupported()) {
-    const warmHls = new Hls({ startLevel: -1, maxBufferLength: 2, maxMaxBufferLength: 4, maxBufferSize: 4 * 1024 * 1024, backBufferLength: 0 });
+  if (isHls && window.Hls && window.Hls.isSupported()) {
+    const warmHls = new window.Hls({ startLevel: -1, maxBufferLength: 2, maxMaxBufferLength: 4, maxBufferSize: 4 * 1024 * 1024, backBufferLength: 0 });
     state.preloadHls = warmHls;
-    warmHls.on(Hls.Events.MANIFEST_PARSED, markPrepared);
-    warmHls.on(Hls.Events.ERROR, (event, data) => { if (data.fatal) markUnavailable(); });
+    warmHls.on(window.Hls.Events.MANIFEST_PARSED, markPrepared);
+    warmHls.on(window.Hls.Events.ERROR, (event, data) => { if (data.fatal) markUnavailable(); });
     warmHls.loadSource(src); warmHls.attachMedia(video);
   } else { video.src = src; video.load(); }
 }
@@ -3677,7 +3744,7 @@ async function handleStreamFailure(session, detail) {
   attachStream(context.movie, state.streamCandidates[nextIndex].stream, context.base, context.episodeInfo, context.subtitles, nextIndex);
   state.fallbackInProgress = false;
 }
-function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = [], candidateIndex = state.activeStreamIndex) {
+async function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = [], candidateIndex = state.activeStreamIndex) {
   const card = el('playerCard');
   const video = el('videoPlayer');
   clearStreamPreloader();
@@ -3726,8 +3793,6 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     t('source') + ': ', a, ' · ' + t('quality') + ': ' + (stream.quality || 'HD'),
     stream.proxy_url ? ' · ' + t('viaResolver') : ''
   );
-  sessionStats.streamStarts += 1;
-  persistSessionStats();
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   video.removeAttribute('src');
@@ -3754,11 +3819,36 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     setPlayIdle(); updateNextButton(); prepareNextStreamCandidate(); return;
   }
 
-  if (window.Hls && Hls.isSupported()) {
-    state.hls = new Hls({ startLevel: -1 });
+  const streamType = String(stream.type || '').toLowerCase();
+  const isHlsStream = streamType === 'hls'
+    || /\.m3u8(?:[?#]|$)/i.test(String(stream.url || src));
+  if (!isHlsStream) {
+    handleStreamFailure(session, 'unsupported stream format');
+    return;
+  }
+
+  if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = src;
+    video.play().then(() => applyPendingSeek(video, session)).catch((error) => { if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message); });
+    setPlayIdle(); updateNextButton(); prepareNextStreamCandidate();
+    return;
+  }
+
+  let HlsLibrary = window.Hls;
+  if (!HlsLibrary) {
+    try {
+      HlsLibrary = await loadHls();
+    } catch (error) {
+      if (state.streamSession === session) handleStreamFailure(session, 'HLS playback library failed to load');
+      return;
+    }
+  }
+  if (state.streamSession !== session) return;
+  if (HlsLibrary && HlsLibrary.isSupported()) {
+    state.hls = new HlsLibrary({ startLevel: -1 });
     state.hls.loadSource(src);
     state.hls.attachMedia(video);
-    state.hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    state.hls.on(HlsLibrary.Events.MANIFEST_PARSED, () => {
       if (state.streamSession !== session) return;
       applyPendingSeek(video, session);
       video.play().then(() => { applyPendingSeek(video, session); if (state.streamSession === session) toast(t('streamLoaded'), 'ok'); }).catch((error) => {
@@ -3767,9 +3857,9 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
       setPlayIdle(); updateNextButton();
     });
     // Retry one recoverable HLS failure; then fail over to the next candidate.
-    state.hls.on(Hls.Events.ERROR, (e, d) => {
+    state.hls.on(HlsLibrary.Events.ERROR, (e, d) => {
       if (!d.fatal || state.streamSession !== session) return;
-      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.NETWORK_ERROR) {
+      if (state.hlsRecoveryCount < 1 && d.type === HlsLibrary.ErrorTypes.NETWORK_ERROR) {
         state.hlsRecoveryCount += 1;
         // A manifest failure needs a fresh loadSource(); startLoad() does
         // nothing before the manifest is parsed and would stall playback.
@@ -3777,15 +3867,13 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
         else state.hls.startLoad();
         return;
       }
-      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hlsRecoveryCount += 1; state.hls.recoverMediaError(); return; }
+      if (state.hlsRecoveryCount < 1 && d.type === HlsLibrary.ErrorTypes.MEDIA_ERROR) { state.hlsRecoveryCount += 1; state.hls.recoverMediaError(); return; }
       handleStreamFailure(session, d.details || 'HLS fatal error');
     });
     prepareNextStreamCandidate();
-  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-    video.src = src;
-    video.play().then(() => applyPendingSeek(video, session)).catch((error) => { if (error && error.name !== 'NotAllowedError') handleStreamFailure(session, error.message); });
-    setPlayIdle(); updateNextButton(); prepareNextStreamCandidate();
-  } else { handleStreamFailure(session, 'unsupported stream format'); }
+  } else {
+    handleStreamFailure(session, 'unsupported stream format');
+  }
 }
 
 function setMode(mode, options = {}) {
@@ -3890,10 +3978,10 @@ function closeSearchPanel(restoreFocus = false) {
   if (restoreFocus) btnSearchToggle.focus();
 }
 function updateBrowseControls() {
-  const tv = state.mode === 'tv';
   el('btnClear').classList.toggle('hidden', !state.query);
-  searchInput.placeholder = t(tv ? 'searchPlaceholderSeries' : 'searchPlaceholderMovie');
-  searchInput.setAttribute('aria-label', t(tv ? 'searchAriaSeries' : 'searchAriaMovie'));
+  // Search always uses TMDB /search/multi, independent of the browse tab.
+  searchInput.placeholder = t('searchPlaceholderAll');
+  searchInput.setAttribute('aria-label', t('searchAriaAll'));
   syncSearchToggle();
 }
 
@@ -3919,6 +4007,7 @@ async function loadGenres(mode) {
 }
 
 function applyView() {
+  if (state.view !== 'watchlist') stopSessionStatsTicker();
   const isExplore = state.view === 'explore';
   const isCollection = state.view === 'collection';
   const collection = state.collection;
@@ -3996,6 +4085,7 @@ function applyLanguage() {
     node.setAttribute('title', t(node.getAttribute('data-i18n-title')));
   });
   updateCardSaveLabels();
+  updateHeroWatchlistButton();
   if (sourcePrefSelect && sourcePrefSelect.options.length) {
     const first = sourcePrefSelect.options[0];
     if (first && first.value === 'auto') first.textContent = t('sourceAuto');

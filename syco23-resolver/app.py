@@ -1,5 +1,5 @@
 """
-SYCO23 — LookMovie Stream Resolver
+CINEWIRE — Stream Resolver
 FastAPI backend that resolves LookMovie HLS stream URLs and the other sources.
 
 The resolver code for every source lives in api/_resolvers.py and the shared
@@ -38,7 +38,7 @@ load_dotenv()
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 # httpx logs every request URL at INFO, which would put the TMDB key in the logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 
 _APP_DIR = Path(__file__).resolve().parent
 _API_DIR = _APP_DIR.parent / "api"
@@ -65,7 +65,7 @@ from _resolvers import (  # noqa: E402
 )
 
 BUILD_ID = os.getenv("BUILD_ID", "3.11.0")
-app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
+app = FastAPI(title="CINEWIRE Stream Resolver", version=BUILD_ID)
 
 # The frontend lives in ../public in the repo. Override with PAGE_DIR.
 _default_page = Path(__file__).resolve().parent.parent / "public"
@@ -287,8 +287,15 @@ async def stream_proxy(
     """Fetch a playlist or video part for the browser, with the right headers."""
     proxy_token = _require_token(request, token)
     target = url.strip()
-    parsed = urlparse(target)
-    host = (parsed.hostname or "").lower()
+    try:
+        parsed = urlparse(target)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        _ = parsed.port
+    except ValueError:
+        raise HTTPException(
+            status_code=403,
+            detail="The resolver does not know this stream link. Press Play again to get a new one.",
+        )
     if parsed.scheme not in ("http", "https") or host not in PROXY_HOSTS:
         raise HTTPException(
             status_code=403,

@@ -1,5 +1,5 @@
 """
-SYCO23 — LookMovie Stream Resolver (Vercel function)
+CINEWIRE — Stream Resolver (Vercel function)
 
 Uses the current LookMovie v2 API (lmscript.xyz). It returns the real HLS
 stream links directly, so no ads are involved. The resolver code for every
@@ -39,10 +39,10 @@ from fastapi.responses import JSONResponse
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 # httpx logs every request URL at INFO, which would put the TMDB key in the logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 
 BUILD_ID = "3.11.0"
-app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
+app = FastAPI(title="CINEWIRE Stream Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
 )
@@ -77,20 +77,23 @@ TMDB_CACHE_MAXSIZE = int(os.getenv("TMDB_CACHE_MAXSIZE", "500"))
 _tmdb_cache: TTLCache = TTLCache(maxsize=TMDB_CACHE_MAXSIZE, ttl=TMDB_CACHE_TTL_SECONDS)
 
 # Signs proxy links so a fresh function instance still trusts a link from an
-# earlier resolve. TMDB_API_KEY is a server secret and stays identical across
-# instances, so it doubles as the signing key.
-PROXY_SECRET = (
-    os.getenv("PROXY_SECRET") or TMDB_API_KEY or "syco23-lookmovie-proxy"
-).encode()
+# earlier resolve. Prefer a dedicated stable PROXY_SECRET; TMDB_API_KEY remains
+# a compatibility fallback when the dedicated secret is not configured.
+PROXY_SECRET = (os.getenv("PROXY_SECRET") or TMDB_API_KEY).strip().encode()
 
 
 def _sign(url: str, proxy_index: Optional[int] = None) -> str:
+    if not PROXY_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Set PROXY_SECRET or TMDB_API_KEY to enable signed stream proxy URLs.",
+        )
     payload = url if proxy_index is None else "%s|%d" % (url, proxy_index)
     return hmac.new(PROXY_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
 
 
 def _valid_sig(url: str, sig: str, proxy_index: Optional[int] = None) -> bool:
-    if not sig:
+    if not PROXY_SECRET or not sig:
         return False
     if hmac.compare_digest(_sign(url, proxy_index), sig):
         return True
@@ -251,8 +254,15 @@ async def stream_proxy(
     """Fetch a playlist or video part for the browser, with the right headers."""
     proxy_token = _require_token(request, token)
     target = url.strip()
-    parsed = urlparse(target)
-    host = (parsed.hostname or "").lower()
+    try:
+        parsed = urlparse(target)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        _ = parsed.port
+    except ValueError:
+        raise HTTPException(
+            status_code=403,
+            detail="The resolver does not know this stream link. Press Play again to get a new one.",
+        )
     if (
         parsed.scheme not in ("http", "https")
         or not _public_host(host)

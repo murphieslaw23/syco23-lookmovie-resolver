@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'cinewire-shell-';
-const CACHE_NAME = CACHE_PREFIX + 'v4';
+const CACHE_NAME = CACHE_PREFIX + 'v5';
 const APP_SHELL = [
   '/',
   '/manifest.webmanifest',
@@ -8,7 +8,8 @@ const APP_SHELL = [
   '/assets/cinewire-icons.svg',
   '/assets/rail-controller.js',
   '/assets/rail-loaders.js',
-  '/assets/explore-hub.js'
+  '/assets/explore-hub.js',
+  '/assets/dependency-loader.js'
 ];
 
 self.addEventListener('install', (event) => {

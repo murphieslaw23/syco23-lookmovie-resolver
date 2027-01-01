@@ -1,9 +1,9 @@
 """
-SYCO23 — shared FastAPI backend helpers.
+CINEWIRE — shared FastAPI backend helpers.
 
 Both backends import this module:
 - api/index.py (Vercel function)
-- syco23-resolver/app.py (local FastAPI app, Docker)
+- local FastAPI app (Docker)
 
 It owns the source policy table, the FastAPI resolve-query dependency,
 access-token check, resolver dispatch, stream proxy transport, TMDB query
@@ -45,7 +45,7 @@ from _resolvers import (
     resolve_tv,
 )
 
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
 PLAYLIST_LIMIT = 4 * 1024 * 1024
 URI_ATTR_RE = re.compile(r'(URI=")([^"]+)(")')
@@ -300,6 +300,81 @@ async def resolve_for_source(source: str, req: _ResolveRequest) -> Dict[str, Any
         raise _resolve_error(source, req.title, req.year, exc) from exc
 
 
+async def _send_stream_request(
+    client: httpx.AsyncClient,
+    target: str,
+    headers: Dict[str, str],
+    *,
+    reject_private_redirect: bool = True,
+    max_redirects: int = 5,
+) -> httpx.Response:
+    """Fetch a stream while validating each redirect before requesting it.
+
+    Automatic redirects are disabled because validating only the final URL is
+    too late: the redirect destination has already been contacted.
+    """
+    if max_redirects < 0:
+        raise ValueError("max_redirects must be zero or greater")
+
+    current_url = target
+    for redirect_count in range(max_redirects + 1):
+        try:
+            parsed = urlparse(current_url)
+            host = (parsed.hostname or "").lower().rstrip(".")
+            # Accessing .port also validates an explicit port number.
+            _ = parsed.port
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server returned an invalid redirect URL.",
+            ) from exc
+        if (
+            parsed.scheme not in ("http", "https")
+            or not host
+            or parsed.username
+            or parsed.password
+        ):
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server returned an invalid redirect URL.",
+            )
+        if reject_private_redirect and not _public_host(host):
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server redirected to a local host.",
+            )
+
+        request = client.build_request("GET", current_url, headers=headers)
+        response = await client.send(request, stream=True, follow_redirects=False)
+        if response.status_code not in (301, 302, 303, 307, 308):
+            return response
+
+        location = response.headers.get("location")
+        await response.aclose()
+        if not location:
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server returned a redirect without a Location header.",
+            )
+        if redirect_count >= max_redirects:
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server redirected too many times.",
+            )
+        try:
+            current_url = urljoin(str(response.url), location)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server returned an invalid redirect URL.",
+            ) from exc
+
+    raise HTTPException(
+        status_code=502,
+        detail="The stream server redirected too many times.",
+    )
+
+
 async def _proxy_stream(
     request: Request,
     *,
@@ -327,12 +402,18 @@ async def _proxy_stream(
     else:
         client = _lm_client(30)
     try:
-        upstream = await client.send(
-            client.build_request("GET", target, headers=headers), stream=True
+        upstream = await _send_stream_request(
+            client,
+            target,
+            headers,
+            reject_private_redirect=reject_private_redirect,
         )
     except httpx.HTTPError as exc:
         await client.aclose()
-        raise HTTPException(status_code=502, detail="The stream server did not answer: %s" % exc)
+        raise HTTPException(status_code=502, detail="The stream server did not answer: %s" % exc) from exc
+    except Exception:
+        await client.aclose()
+        raise
 
     final_url = str(upstream.url)
     final_host = (urlparse(final_url).hostname or "").lower()
@@ -433,7 +514,7 @@ def _health_payload(*, version: str, cache: str) -> Dict[str, Any]:
     """Common health answer for both backends."""
     return {
         "status": "ok",
-        "service": "syco23-lookmovie-resolver",
+        "service": "cinewire-resolver",
         "cache": cache,
         "version": version,
         "tmdb": bool(TMDB_API_KEY),
