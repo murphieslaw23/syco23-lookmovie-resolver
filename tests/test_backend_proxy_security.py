@@ -115,3 +115,28 @@ class StreamProxyRedirectTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ProxySigningTests(unittest.TestCase):
+    def test_signing_fails_closed_without_a_configured_secret(self):
+        import index as vercel_index
+
+        original = vercel_index.PROXY_SECRET
+        try:
+            vercel_index.PROXY_SECRET = b""
+            with self.assertRaises(HTTPException) as raised:
+                vercel_index._sign("https://cdn.example/video.m3u8")
+            self.assertEqual(raised.exception.status_code, 503)
+        finally:
+            vercel_index.PROXY_SECRET = original
+
+    def test_empty_secret_never_validates_a_signature(self):
+        import index as vercel_index
+
+        original = vercel_index.PROXY_SECRET
+        try:
+            vercel_index.PROXY_SECRET = b""
+            self.assertFalse(vercel_index._valid_sig("https://cdn.example/video.m3u8", "a" * 24))
+        finally:
+            vercel_index.PROXY_SECRET = original
+
