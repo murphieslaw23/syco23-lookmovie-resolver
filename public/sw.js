@@ -8,7 +8,8 @@ const APP_SHELL = [
   '/assets/cinewire-icons.svg',
   '/assets/rail-controller.js',
   '/assets/rail-loaders.js',
-  '/assets/explore-hub.js'
+  '/assets/explore-hub.js',
+  '/assets/dependency-loader.js'
 ];
 
 self.addEventListener('install', (event) => {
