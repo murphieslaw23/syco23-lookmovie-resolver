@@ -69,3 +69,18 @@ test('leaving Watchlist stops its ticker and restores the featured area', () => 
   assert.match(watch, /if \(state\.view === 'watchlist'\) \{\s*stopSessionStatsTicker\(\)/);
   assert.match(watch, /state\.view = 'popular';\s*el\('hero'\)\.hidden = false;/);
 });
+
+test('unified movie and series search is described independently of the browse tab', () => {
+  const start = html.indexOf('function updateBrowseControls()');
+  const end = html.indexOf('\nasync function loadGenres(', start);
+  const controls = html.slice(start, end);
+  assert.match(controls, /searchPlaceholderAll/);
+  assert.match(controls, /searchAriaAll/);
+  assert.doesNotMatch(controls, /searchPlaceholderSeries|searchPlaceholderMovie/);
+});
+
+test('session statistics sit outside the ARIA result list', () => {
+  assert.match(html, /id="sessionStatsMount"[^>]*><\/div>\s*<div class="grid" id="grid" role="list">/);
+  assert.match(html, /sessionStatsMount'\)\.replaceChildren\(renderSessionStats\(\)\)/);
+  assert.doesNotMatch(html, /gridEl\.appendChild\(renderSessionStats\(\)\)/);
+});
