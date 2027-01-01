@@ -67,7 +67,7 @@ test('leaving Watchlist stops its ticker and restores the featured area', () => 
   const watch = html.slice(watchStart, watchEnd);
   assert.match(browse, /state\.view = 'popular';[\s\S]{0,80}stopSessionStatsTicker\(\)/);
   assert.match(watch, /state\.view = 'popular';\s*stopSessionStatsTicker\(\)/);
-  assert.match(watch, /state\.view = 'popular';\s*el\('hero'\)\.hidden = false;/);
+  assert.match(watch, /state\.view = 'popular';[\s\S]{0,80}el\('hero'\)\.hidden = false;/);
 });
 
 test('unified movie and series search is described independently of the browse tab', () => {
