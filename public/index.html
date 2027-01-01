@@ -2200,13 +2200,16 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
 function setMode(mode) {
   if (state.mode === mode) return;
   const watchlistOpen = state.view === 'watchlist';
+  // Preserve an active query when switching between Movies and Series so the
+  // user can rerun the same title against the other TMDB media endpoint.
+  const preservedQuery = state.view === 'search' ? state.query : '';
   state.mode = mode;
   state.movies = [];
   state.page = 1;
   state.total = 0;
   state.totalPages = 1;
-  if (!watchlistOpen) state.view = 'popular';
-  state.query = '';
+  if (!watchlistOpen) state.view = preservedQuery ? 'search' : 'popular';
+  state.query = preservedQuery;
   state.genreId = null;
   state.genreName = '';
   loadToken++;
@@ -2218,7 +2221,7 @@ function setMode(mode) {
   tabTv.setAttribute('aria-pressed', String(tv));
   btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
   el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
-  searchInput.value = '';
+  searchInput.value = preservedQuery;
   updateBrowseControls();
   renderGenreChips();
   if (watchlistOpen) {
