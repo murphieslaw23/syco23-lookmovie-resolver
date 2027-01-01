@@ -40,6 +40,7 @@ from _resolvers import (
     resolve_skonflix,
     resolve_sto,
     resolve_streamxtv,
+    resolve_torrent,
     resolve_tv,
 )
 
@@ -62,6 +63,7 @@ SOURCE_DEFAULTS: Dict[str, Dict[str, Any]] = {
     "watchluna": {"type": "movie", "lang": "en"},
     "koddo": {"type": "movie", "lang": "de"},
     "streamxtv": {"type": "movie", "lang": "en"},
+    "torrent": {"type": "movie", "lang": "en"},
 }
 
 
@@ -240,6 +242,18 @@ async def resolve_for_source(source: str, req: _ResolveRequest) -> Dict[str, Any
                     req.lang_code,
                     direct,
                 )
+            if source == "torrent":
+                return await resolve_torrent(
+                    client,
+                    req.title,
+                    req.year,
+                    req.tmdb_id,
+                    req.season,
+                    req.episode,
+                    req.media_type,
+                    req.lang_code,
+                    direct,
+                )
             if source in ("watchluna", "koddo"):
                 return await resolve_cine(
                     client,
@@ -280,7 +294,7 @@ async def _proxy_stream(
     if byte_range:
         headers["Range"] = byte_range
 
-    if src in ("skonflix", "sto", "koddo", "watchluna", "streamxtv"):
+    if src in ("skonflix", "sto", "koddo", "watchluna", "streamxtv", "torrent"):
         client = httpx.AsyncClient(follow_redirects=True, timeout=30)
     else:
         client = _lm_client(30)
@@ -393,6 +407,7 @@ def _health_payload(*, version: str, cache: str) -> Dict[str, Any]:
         "proxy": bool(LOOKMOVIE_PROXY),
         "auth": bool(ACCESS_TOKEN),
         "sources": list(SOURCE_DEFAULTS),
+        "torrent_debrid": bool(os.getenv("TORRENTIO_DEBRID", "").strip()),
     }
 
 

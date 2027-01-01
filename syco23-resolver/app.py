@@ -64,7 +64,7 @@ from _resolvers import (  # noqa: E402
     tmdb_cache,
 )
 
-BUILD_ID = os.getenv("BUILD_ID", "3.8.0")
+BUILD_ID = os.getenv("BUILD_ID", "3.11.0")
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 
 # The frontend lives in ../public in the repo. Override with PAGE_DIR.
@@ -306,12 +306,26 @@ async def resolve_streamxtv_route(
     return JSONResponse(result)
 
 
+@app.get("/resolve/torrent")
+async def resolve_torrent_route(
+    req: _ResolveRequest = Depends(resolve_dependency("torrent")),
+):
+    cached = await cache.get(req.key)
+    if cached is not None:
+        return _cached_answer(cached)
+    started = time.time()
+    result = await resolve_for_source("torrent", req)
+    result = _finalize(result, "torrent", req.tmdb_id, started)
+    await _store_answer(req.key, result)
+    return JSONResponse(result)
+
+
 @app.get("/stream/proxy")
 async def stream_proxy(
     request: Request,
     url: str = Query(..., description="Full CDN URL, given by the resolver"),
     token: str = Query("", description="Shared access token when ACCESS_TOKEN is set"),
-    src: str = Query("", description="Stream source: lookmovie, skonflix, sto, watchluna, koddo or streamxtv"),
+    src: str = Query("", description="Stream source: lookmovie, skonflix, sto, watchluna, koddo, streamxtv or torrent"),
 ):
     """Fetch a playlist or video part for the browser, with the right headers."""
     proxy_token = _require_token(request, token)

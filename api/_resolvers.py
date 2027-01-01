@@ -17,6 +17,7 @@ import hashlib
 import ipaddress
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -52,6 +53,14 @@ STREAMXTV_API = os.getenv("STREAMXTV_API", "https://api.streamxtv.pro/api").rstr
 FRAMEXTV_API = os.getenv("FRAMEXTV_API", "https://api.framextv.pro").rstrip("/")
 FRAMEXTV_ORIGIN = os.getenv("FRAMEXTV_ORIGIN", "https://framextv.pro").rstrip("/")
 STREAMXTV_BUDGET_SECONDS = float(os.getenv("STREAMXTV_BUDGET_SECONDS", "24"))
+# Torrentio is the public Stremio addon at torrentio.strem.fun. It maps IMDb
+# IDs to torrents from public trackers with quality, language flags, seeders,
+# size and (with a debrid key) direct HTTP links. Without a debrid path the
+# browser plays the chosen magnet with WebTorrent over WebRTC.
+TORRENTIO_BASE = os.getenv("TORRENTIO_BASE", "https://torrentio.strem.fun").rstrip("/")
+TORRENTIO_DEBRID = os.getenv("TORRENTIO_DEBRID", "").strip().strip("/")
+TORRENT_BUDGET_SECONDS = float(os.getenv("TORRENT_BUDGET_SECONDS", "12"))
+TORRENT_MAX_RESULTS = max(1, int(os.getenv("TORRENT_MAX_RESULTS", "8")))
 TMDB_BASE = "https://api.themoviedb.org/3"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -264,11 +273,15 @@ def _attach_proxy_urls(
 ) -> Dict[str, Any]:
     """Set proxy_url on every stream and subtitle with the backend's link builder."""
     for item in result.get("playable_urls") or []:
-        if isinstance(item, dict) and item.get("url"):
-            item["proxy_url"] = build_url(item["url"])
+        url = str(item.get("url") or "") if isinstance(item, dict) else ""
+        # Torrent magnets play in the browser with WebTorrent; the HTTP proxy
+        # only handles real HTTP(S) stream and debrid links.
+        if url.startswith(("http://", "https://")):
+            item["proxy_url"] = build_url(url)
     for sub in result.get("subtitles") or []:
-        if isinstance(sub, dict) and sub.get("url"):
-            sub["proxy_url"] = build_url(sub["url"])
+        url = str(sub.get("url") or "") if isinstance(sub, dict) else ""
+        if url.startswith(("http://", "https://")):
+            sub["proxy_url"] = build_url(url)
     return result
 
 
@@ -277,6 +290,8 @@ CINEZO_CDN_HOSTS = ("punkflix.net", "flikhub.net", "vidgold.vip")
 
 def _upstream_referer(host: str, src: str = "") -> Dict[str, str]:
     """CDN headers that match the host. Skonflix streams need the Cinezo player origin."""
+    if src == "torrent":
+        return {}
     if src in ("koddo", "watchluna"):
         return {"Origin": KODDO_BASE, "Referer": KODDO_BASE + "/"}
     if src == "streamxtv":
@@ -2042,6 +2057,585 @@ async def resolve_sto(
     )
 
 
+# ---------------------------------------------------------------------------
+# Torrent (Torrentio over web + WebTorrent P2P in the browser)
+# ---------------------------------------------------------------------------
+
+_TORRENT_EN_FLAGS = {"🇬🇧", "🇺🇸", "🇦🇺", "🇨🇦", "🇳🇿", "🇮🇪"}
+_TORRENT_DE_FLAGS = {"🇩🇪"}
+# Quality order for browser streaming: 1080p is the best balance of picture and
+# start speed, 4K releases are mostly huge HEVC/HDR files browsers cannot play.
+_TORRENT_QUALITY_PREFERENCE = {"1080p": 5, "720p": 4, "4K": 3, "480p": 2, "SD": 1}
+_TORRENT_QUALITY_VALUES = {"4K": 2160, "1080p": 1080, "720p": 720, "480p": 480, "SD": 0}
+# WebTorrent in a browser only reaches WebRTC peers through WSS trackers.
+TORRENT_WSS_TRACKERS = (
+    "wss://tracker.openwebtorrent.com",
+    "wss://tracker.webtorrent.dev",
+    "wss://tracker.novage.com.ua:443/announce",
+)
+
+
+def _torrentio_headers() -> Dict[str, str]:
+    return {
+        "User-Agent": USER_AGENT,
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "en-US,en;q=0.9,de;q=0.8",
+    }
+
+
+def _torrent_size_mb(label: str) -> float:
+    """Size such as '1.85 GB' in megabytes; 0 when unknown."""
+    match = re.search(r"([\d.]+)\s*([KMGT]?B)", label or "", re.I)
+    if not match:
+        return 0.0
+    try:
+        value = float(match.group(1))
+    except ValueError:
+        return 0.0
+    factor = {
+        "KB": 1.0 / 1024.0,
+        "MB": 1.0,
+        "GB": 1024.0,
+        "TB": 1024.0 * 1024.0,
+    }.get(match.group(2).upper(), 0.0)
+    return value * factor
+
+
+def _torrent_parse(stream: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """Fields the torrent ranker needs from one Torrentio stream record."""
+    if not isinstance(stream, dict):
+        return None
+    info_hash = str(stream.get("infoHash") or "").strip().lower()
+    direct_url = str(stream.get("url") or "").strip()
+    if not info_hash and direct_url.startswith("magnet:"):
+        match = re.search(r"xt=urn:btih:([0-9a-fA-F]{40})", direct_url)
+        if match:
+            info_hash = match.group(1).lower()
+        direct_url = ""
+    if not re.fullmatch(r"[0-9a-f]{40}", info_hash):
+        info_hash = ""
+    if direct_url and not direct_url.startswith(("http://", "https://")):
+        direct_url = ""
+    if direct_url:
+        host = (urlparse(direct_url).hostname or "").lower()
+        if not _public_host(host):
+            direct_url = ""
+    if not info_hash and not direct_url:
+        return None
+
+    name = str(stream.get("name") or "")
+    title = str(stream.get("title") or "")
+    hints = stream.get("behaviorHints") if isinstance(stream.get("behaviorHints"), dict) else {}
+    filename = str(hints.get("filename") or "").strip()
+
+    name_lines = [line.strip() for line in name.splitlines() if line.strip()]
+    name_head = name_lines[0] if name_lines else ""
+    # Debrid results that are not cached yet are labelled "[RD download]" and
+    # friends; their links are not playable video, so they are dropped.
+    uncached = bool(re.search(r"\[\s*[A-Za-z]{2,4}\s+download\s*\]", name_head, re.I))
+    quality_text = " ".join(name_lines[1:]) if len(name_lines) > 1 else ""
+    title_lines = [line.strip() for line in title.splitlines() if line.strip()]
+    meta_index = next(
+        (
+            index
+            for index, line in enumerate(title_lines)
+            if "👤" in line or "💾" in line or "⚙️" in line
+        ),
+        -1,
+    )
+    if meta_index >= 0:
+        release_lines = title_lines[:meta_index]
+        meta_line = title_lines[meta_index]
+        lang_text = " / ".join(title_lines[meta_index + 1:])
+    else:
+        flag_only = re.compile(r"^(?:[\U0001F1E6-\U0001F1FF]{2}\s*(?:/\s*)?)+$")
+        release_lines = [line for line in title_lines if not flag_only.fullmatch(line)]
+        meta_line = ""
+        lang_text = " / ".join(line for line in title_lines if line not in release_lines)
+    release = " ".join(release_lines).strip()
+    if not filename:
+        filename = release_lines[-1] if release_lines else release
+
+    seeders_match = re.search(r"👤\s*([\d,]+)", meta_line or title)
+    seeders = int(seeders_match.group(1).replace(",", "")) if seeders_match else 0
+    size_match = re.search(r"💾\s*([\d.]+\s*[KMGT]?B)", meta_line or title)
+    size_text = re.sub(r"\s+", " ", size_match.group(1)).strip() if size_match else ""
+    provider_match = re.search(r"⚙️\s*([^\n]+)", meta_line or title)
+    provider = provider_match.group(1).strip() if provider_match else ""
+    if not provider:
+        provider = "Debrid" if direct_url else "P2P"
+
+    trackers: List[str] = []
+    for source in stream.get("sources") or []:
+        if isinstance(source, str) and source.startswith("tracker:"):
+            value = source[len("tracker:"):].strip()
+            if value.startswith(("http://", "https://", "udp://", "ws://", "wss://")):
+                trackers.append(value)
+
+    hay = " ".join((release, filename, quality_text, lang_text)).lower()
+    quality_low = quality_text.lower()
+    lang_low = lang_text.lower()
+    flags = set(re.findall(r"[\U0001F1E6-\U0001F1FF]{2}", lang_text))
+    multi_audio = (
+        "multi audio" in lang_low
+        or "dual audio" in lang_low
+        or bool(re.search(r"(?:^|[^a-z0-9])(multi|dual)(?:[^a-z0-9]|$)", release.lower()))
+    )
+    german = "🇩🇪" in flags or bool(
+        re.search(r"(?:^|[^a-z0-9])(german|deutsch)(?:[^a-z0-9]|$)", hay)
+    )
+    english = bool(flags & _TORRENT_EN_FLAGS) or bool(
+        re.search(r"(?:^|[^a-z0-9])(english|eng)(?:[^a-z0-9]|$)", hay)
+    )
+    # Flags for other languages only, with no multi-audio tag, mean the file
+    # is not in the wanted language.
+    other_only = bool(flags) and not german and not english and not multi_audio
+
+    if re.search(r"(?:^|[^a-z0-9])(2160p|4320p|4k|uhd)(?:[^a-z0-9]|$)", hay):
+        quality = "4K"
+    elif re.search(r"1080[pi]", hay):
+        quality = "1080p"
+    elif re.search(r"720p", hay):
+        quality = "720p"
+    elif re.search(r"480p", hay):
+        quality = "480p"
+    else:
+        quality = "SD"
+
+    cam = bool(
+        re.search(
+            r"(?:^|[^a-z0-9])(cam|camrip|hdcam|hdts|telesync|telecine|screener|dvdscr|scr)(?:[^a-z0-9]|$)",
+            hay,
+        )
+    ) or bool(re.search(r"(?:^|[^a-z0-9])(ts|tc)(?:[^a-z0-9]|$)", quality_low))
+
+    ext_match = re.search(r"\.([a-z0-9]{2,4})(?:\s|$|[)\]_])", filename.lower())
+    ext = ext_match.group(1) if ext_match else ""
+    if ext not in (
+        "mp4", "m4v", "mkv", "avi", "webm", "mov", "ogv", "ts", "m2ts", "wmv", "flv",
+    ):
+        ext = ""
+    if not ext:
+        ext_match = re.search(
+            r"\.(mp4|m4v|mkv|avi|webm|mov|ogv|ts|m2ts|wmv|flv)(?:[^a-z0-9]|$)", hay
+        )
+        ext = ext_match.group(1) if ext_match else ""
+
+    if re.search(r"(?:^|[^a-z0-9])(x265|h\.?265|hevc)(?:[^a-z0-9]|$)", hay):
+        codec = "hevc"
+    elif re.search(r"(?:^|[^a-z0-9])av1(?:[^a-z0-9]|$)", hay):
+        codec = "av1"
+    elif re.search(r"(?:^|[^a-z0-9])(x264|h\.?264|avc)(?:[^a-z0-9]|$)", hay):
+        codec = "h264"
+    elif re.search(r"(?:^|[^a-z0-9])(xvid|divx)(?:[^a-z0-9]|$)", hay):
+        codec = "xvid"
+    else:
+        codec = ""
+
+    tenbit = bool(re.search(r"10\s*bit", hay))
+    hdr = bool(
+        re.search(
+            r"(?:^|[^a-z0-9])(hdr|hdr10\+?|dolby\s*vision|dovi|dv)(?:[^a-z0-9]|$)",
+            hay,
+        )
+    )
+    try:
+        file_idx = int(stream.get("fileIdx")) if stream.get("fileIdx") is not None else 0
+    except (TypeError, ValueError):
+        file_idx = 0
+
+    return {
+        "info_hash": info_hash,
+        "direct_url": direct_url,
+        "uncached": uncached,
+        "file_idx": max(0, file_idx),
+        "filename": filename,
+        "release": release,
+        "provider": provider,
+        "seeders": seeders,
+        "size_text": size_text,
+        "size_mb": _torrent_size_mb(size_text),
+        "trackers": trackers,
+        "quality": quality,
+        "cam": cam,
+        "ext": ext,
+        "codec": codec,
+        "tenbit": tenbit,
+        "hdr": hdr,
+        "german": german,
+        "english": english,
+        "multi_audio": multi_audio,
+        "other_only": other_only,
+        "hay": hay,
+    }
+
+
+def _torrent_language_tier(item: Dict[str, Any], lang: str) -> int:
+    """3 = explicit wanted language, 2 = multi-audio or unknown, 1 = other language named, 0 = other-only flags."""
+    want_de = (lang or "").strip().lower().startswith("de")
+    if want_de:
+        if item["german"]:
+            return 3
+        if item["multi_audio"] or item["other_only"]:
+            return 2 if item["multi_audio"] else 0
+        return 1 if item["english"] else 2
+    if item["english"]:
+        return 3
+    if item["multi_audio"] or item["other_only"]:
+        return 2 if item["multi_audio"] else 0
+    return 1 if item["german"] else 2
+
+
+_TORRENT_ARTICLES = {"the", "a", "an", "der", "die", "das", "le", "la", "les", "el"}
+
+
+def _torrent_title_match(item: Dict[str, Any], titles: List[str]) -> bool:
+    """True when the release or file name starts with the wanted title."""
+    hay = _norm("%s %s" % (item.get("release", ""), item.get("filename", "")))
+    if not hay:
+        return False
+    tokens = hay.split()
+    for title in titles:
+        want = _norm(title)
+        if not want:
+            continue
+        words = want.split()
+        variants = [words]
+        if len(words) > 1 and words[0] in _TORRENT_ARTICLES:
+            variants.append(words[1:])
+        for variant in variants:
+            size = len(variant)
+            for index in range(0, len(tokens) - size + 1):
+                if tokens[index:index + size] != variant:
+                    continue
+                # "The Dark" is not a match for the show "Dark".
+                if size == 1 and index > 0 and tokens[index - 1] in _TORRENT_ARTICLES:
+                    continue
+                return True
+    return False
+
+
+def _torrent_score(item: Dict[str, Any], lang: str) -> int:
+    """Higher is better: language, then web-playable quality, then speed."""
+    score = _torrent_language_tier(item, lang) * 25
+    score += _TORRENT_QUALITY_PREFERENCE.get(item["quality"], 0) * 40
+    ext = item["ext"]
+    if ext in ("mp4", "m4v"):
+        score += 60
+    elif ext == "mkv":
+        score += 10
+    elif ext in ("webm", "mov", "ogv"):
+        score += 20
+    elif ext in ("avi", "wmv", "flv", "ts", "m2ts"):
+        score -= 120
+    else:
+        score -= 10
+    codec = item["codec"]
+    if codec == "h264":
+        score += 40
+    elif codec == "hevc":
+        score -= 60
+    elif codec == "av1":
+        score -= 25
+    elif codec == "xvid":
+        score -= 80
+    if item["tenbit"]:
+        score -= 20
+    if item["hdr"]:
+        score -= 15
+    if "remux" in item["hay"]:
+        score -= 30
+    seeders = max(0, item["seeders"])
+    if seeders:
+        score += min(45, int(math.log10(seeders + 1) * 18))
+    else:
+        score -= 80
+    size_mb = item["size_mb"]
+    if size_mb:
+        if size_mb > 25 * 1024:
+            score -= 60
+        elif size_mb > 12 * 1024:
+            score -= 25
+        elif size_mb < 250 and item["quality"] in ("1080p", "4K"):
+            score -= 25
+    if item.get("title_match"):
+        score += 25
+    if item["direct_url"]:
+        score += 200
+    return score
+
+
+def _torrent_select(
+    streams: List[Any], titles: List[str], lang: str, limit: int
+) -> List[Dict[str, Any]]:
+    """Pick the best torrents for the wanted language and quality tier."""
+    parsed: List[Dict[str, Any]] = []
+    for row in streams:
+        item = _torrent_parse(row)
+        if not item:
+            continue
+        if item["cam"] or item["uncached"]:
+            continue
+        if item["seeders"] <= 0 and not item["direct_url"]:
+            continue
+        item["title_match"] = _torrent_title_match(item, titles)
+        item["lang_tier"] = _torrent_language_tier(item, lang)
+        item["score"] = _torrent_score(item, lang)
+        parsed.append(item)
+    if not parsed:
+        return []
+    # Releases with the wanted title always beat unrelated releases with a
+    # similar name; the latter stay only when nothing matches the title.
+    matched = [item for item in parsed if item["title_match"]]
+    if matched:
+        parsed = matched
+    tiers: Dict[int, List[Dict[str, Any]]] = {}
+    for item in parsed:
+        tiers.setdefault(item["lang_tier"], []).append(item)
+    want_de = (lang or "").strip().lower().startswith("de")
+    if want_de:
+        # German audio first; multi-audio/unknown releases only when no German exists.
+        pool = list(tiers[max(tiers)])
+    else:
+        # English, multi-audio and untagged releases share one pool; the
+        # score ranks explicit English releases above the rest.
+        pool = list(tiers.get(3, [])) + list(tiers.get(2, []))
+        if not pool:
+            pool = list(tiers.get(1, [])) or list(tiers.get(0, []))
+
+    # Choose one quality tier (1080p, 720p, 4K, 480p, SD). Lower tiers stay as
+    # fallbacks; a higher tier than the chosen one is left out so the page
+    # (which sorts by quality) cannot jump back to a heavier file.
+    best_pref = max(_TORRENT_QUALITY_PREFERENCE.get(item["quality"], 0) for item in pool)
+    best_quality = next(
+        quality
+        for quality, pref in _TORRENT_QUALITY_PREFERENCE.items()
+        if pref == best_pref and any(item["quality"] == quality for item in pool)
+    )
+    ceiling = _TORRENT_QUALITY_VALUES.get(best_quality, 0)
+    allowed = [
+        item
+        for item in pool
+        if _TORRENT_QUALITY_VALUES.get(item["quality"], 0) <= ceiling
+    ]
+    allowed.sort(
+        key=lambda item: (item["title_match"], item["score"], item["seeders"]),
+        reverse=True,
+    )
+    out: List[Dict[str, Any]] = []
+    seen = set()
+    for item in allowed:
+        key = item["info_hash"] or item["direct_url"]
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(item)
+        if len(out) >= limit:
+            break
+    return out
+
+
+def _torrent_api_error(streams: List[Any]) -> str:
+    """Error message when Torrentio returned only an error record (bad debrid key)."""
+    if not streams:
+        return ""
+    messages: List[str] = []
+    for row in streams:
+        if not isinstance(row, dict):
+            return ""
+        name = str(row.get("name") or "")
+        title = str(row.get("title") or "")
+        if row.get("infoHash") or "👤" in title or "💾" in title:
+            return ""
+        if not re.search(
+            r"\b(error|invalid|expired|unauthorized|failed|denied)\b", name + " " + title, re.I
+        ):
+            return ""
+        text = " ".join(title.split()) or " ".join(name.split())
+        if text:
+            messages.append(text)
+    return messages[0][:200] if messages else ""
+
+
+def _torrent_magnet(item: Dict[str, Any]) -> str:
+    """Magnet URI with the indexer trackers plus public WebTorrent WSS trackers."""
+    name = item.get("filename") or item.get("release") or item["info_hash"]
+    parts = ["xt=urn:btih:" + item["info_hash"], "dn=" + quote(name, safe="")]
+    trackers: List[str] = []
+    for tracker in list(item.get("trackers") or []) + list(TORRENT_WSS_TRACKERS):
+        if tracker not in trackers:
+            trackers.append(tracker)
+    for tracker in trackers:
+        parts.append("tr=" + quote(tracker, safe=""))
+    return "magnet:?" + "&".join(parts)
+
+
+def _torrentio_stream_path(
+    imdb_id: str, media_type: str, season: int, episode: int
+) -> str:
+    if media_type == "tv":
+        return "series/%s:%d:%d" % (imdb_id, season, episode)
+    return "movie/%s" % imdb_id
+
+
+async def _torrentio_json(
+    client: httpx.AsyncClient, url: str, deadline: float
+) -> Dict[str, Any]:
+    """GET a Torrentio stream list. Retry once on a short server/network error."""
+    headers = _torrentio_headers()
+    last_error = "Torrentio took too long to answer."
+    for attempt in range(2):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.5:
+            break
+        try:
+            resp = await client.get(url, headers=headers, timeout=min(10.0, remaining))
+        except httpx.HTTPError as exc:
+            last_error = "Torrentio did not answer: %s" % exc
+            if attempt == 0:
+                await asyncio.sleep(0.3)
+            continue
+        if resp.status_code == 200:
+            try:
+                data = resp.json()
+            except ValueError as exc:
+                raise ResolverError("Torrentio returned an unexpected answer.") from exc
+            if isinstance(data, dict):
+                return data
+            raise ResolverError("Torrentio returned an unexpected answer.")
+        if resp.status_code == 429 or resp.status_code >= 500:
+            last_error = "Torrentio returned HTTP %d." % resp.status_code
+            if attempt == 0:
+                await asyncio.sleep(0.4)
+            continue
+        raise ResolverError("Torrentio returned HTTP %d." % resp.status_code)
+    raise ResolverError(last_error)
+
+
+async def resolve_torrent(
+    client: httpx.AsyncClient,
+    title: str,
+    year: Optional[str] = None,
+    tmdb_id: str = "",
+    season: int = 1,
+    episode: int = 1,
+    media_type: str = "movie",
+    lang: str = "en",
+    direct: Optional[httpx.AsyncClient] = None,
+) -> Dict[str, Any]:
+    """Rank Torrentio torrents by language, quality and web-playable speed."""
+    brand = "Torrent"
+    deadline = time.monotonic() + TORRENT_BUDGET_SECONDS
+    tmdb_lang = _tmdb_language(lang)
+    tmdb_no = tmdb_id.strip()
+    fetch = _tmdb_tv if media_type == "tv" else _tmdb_movie
+    title_key = "name" if media_type == "tv" else "title"
+    original_key = "original_name" if media_type == "tv" else "original_title"
+    info: Dict[str, Any] = {}
+    if not tmdb_no.isdigit() or not title.strip() or not (year or "").strip():
+        info = await fetch(
+            direct or client, tmdb_no if tmdb_no.isdigit() else "", title, year, tmdb_lang
+        )
+        if not tmdb_no.isdigit():
+            tmdb_no = str(info.get("id") or "").strip()
+        if not title.strip():
+            title = str(info.get(title_key) or info.get(original_key) or "").strip()
+        if not (year or "").strip():
+            date_key = "first_air_date" if media_type == "tv" else "release_date"
+            year = str(info.get(date_key) or "")[:4] or None
+    if not tmdb_no.isdigit():
+        raise ResolverError("%s needs a TMDB ID, or a title that TMDB knows." % brand)
+    external = info.get("external_ids") if isinstance(info.get("external_ids"), dict) else {}
+    imdb_id = str(external.get("imdb_id") or info.get("imdb_id") or "").strip()
+    if not imdb_id:
+        # The page sends a TMDB ID: one cached TMDB call gives the IMDb ID.
+        info = await fetch(direct or client, tmdb_no, title, year, tmdb_lang)
+        external = info.get("external_ids") if isinstance(info.get("external_ids"), dict) else {}
+        imdb_id = str(external.get("imdb_id") or info.get("imdb_id") or "").strip()
+    label = "%s%s" % (title.strip() or "TMDB %s" % tmdb_no, " (%s)" % year if year else "")
+    if not re.fullmatch(r"tt\d{5,10}", imdb_id):
+        raise ResolverError('%s has no IMDb match for "%s".' % (brand, label))
+
+    path = _torrentio_stream_path(imdb_id, media_type, season, episode)
+    config = ""
+    if TORRENTIO_DEBRID:
+        config = "/" + TORRENTIO_DEBRID.replace("|", "%7C")
+        if "debridoptions=" not in TORRENTIO_DEBRID:
+            # Cached debrid files only; uncached download links are not playable.
+            config += "%7Cdebridoptions=nodownloadlinks"
+    payload = await _torrentio_json(
+        client, "%s%s/stream/%s.json" % (TORRENTIO_BASE, config, path), deadline
+    )
+    raw_streams = payload.get("streams") if isinstance(payload.get("streams"), list) else []
+    api_error = _torrent_api_error(raw_streams)
+    if api_error:
+        raise ResolverError("%s: %s" % (brand, api_error))
+
+    titles: List[str] = []
+    for value in (title, info.get(title_key), info.get(original_key)):
+        text = str(value or "").strip()
+        if text and text not in titles:
+            titles.append(text)
+    chosen = _torrent_select(raw_streams, titles, lang, TORRENT_MAX_RESULTS)
+    if not chosen:
+        raise ResolverError('%s has no playable torrent for "%s" right now.' % (brand, label))
+
+    playable: List[Dict[str, Any]] = []
+    want_de = (lang or "").strip().lower().startswith("de")
+    for item in chosen:
+        if item["lang_tier"] >= 2:
+            language = "de" if want_de else "en"
+        else:
+            language = (
+                "de" if item["german"]
+                else ("en" if item["english"] else ("multi" if item["multi_audio"] else ""))
+            )
+        entry: Dict[str, Any] = {
+            "url": "",
+            "quality": item["quality"],
+            "type": "torrent",
+            "server": "Torrent" + (" · " + item["provider"] if item["provider"] else ""),
+            "language": language,
+            "seeders": item["seeders"],
+            "size": item["size_text"],
+            "filename": item["filename"],
+            "info_hash": item["info_hash"],
+            "file_idx": item["file_idx"],
+            "headers": {"User-Agent": USER_AGENT},
+        }
+        if item["direct_url"]:
+            entry["url"] = item["direct_url"]
+            entry["type"] = (
+                "hls"
+                if urlparse(item["direct_url"]).path.lower().endswith(".m3u8")
+                else "mp4"
+            )
+        else:
+            entry["url"] = _torrent_magnet(item)
+        playable.append(entry)
+
+    page_title = str(
+        info.get(title_key) or info.get(original_key) or title or ""
+    ).strip() or ("TMDB %s" % tmdb_no)
+    page_year = str(
+        info.get("first_air_date" if media_type == "tv" else "release_date") or year or ""
+    )[:4]
+    result: Dict[str, Any] = {
+        "title": page_title,
+        "year": page_year,
+        "type": media_type,
+        "source": "torrent",
+        "tmdb_id": tmdb_no,
+        "imdb_id": imdb_id,
+        "play_page": "%s/stream/%s" % (TORRENTIO_BASE, path),
+        "playable_urls": playable,
+        "subtitles": [],
+    }
+    if media_type == "tv":
+        result.update({"season": season, "episode": episode, "episode_title": ""})
+    return result
+
+
 def _tmdb_language(lang: Any) -> str:
     """TMDB language tag for the page's global language (EN / GER)."""
     return "de-DE" if str(lang or "").strip().lower().startswith("de") else "en-US"
@@ -2124,7 +2718,11 @@ async def _tmdb_movie(
     try:
         resp = await client.get(
             "%s/movie/%s" % (TMDB_BASE, tmdb_id),
-            params={"api_key": TMDB_API_KEY, "language": language},
+            params={
+                "api_key": TMDB_API_KEY,
+                "language": language,
+                "append_to_response": "external_ids",
+            },
         )
         data = resp.json() if resp.status_code == 200 else {}
     except (httpx.HTTPError, ValueError):

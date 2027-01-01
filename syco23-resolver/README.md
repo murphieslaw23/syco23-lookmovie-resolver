@@ -1,7 +1,7 @@
 # SYCO23 — LookMovie Stream Resolver
 
 FastAPI app that turns a movie title or a series episode (season and episode
-number, or a TMDB ID) into a real HLS stream URL from LookMovie, Skonflix,
+number, or a TMDB ID) into a real stream from Torrent, LookMovie, Skonflix,
 s.to, WatchLuna, Koddo or StreamXTV. It imports the shared modules
 `../api/_resolvers.py` and `../api/_backend_shared.py`, the same files the
 Vercel function uses. It also serves the frontend, so the page and the stream
@@ -87,6 +87,8 @@ Then open <http://localhost:8000>.
 - `GET /resolve/koddo?title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1&lang=de` — resolve through Koddo (series episode)
 - `GET /resolve/streamxtv?tmdb_id=550&type=movie&lang=en` — resolve through StreamXTV (movie)
 - `GET /resolve/streamxtv?title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1&lang=en` — resolve through StreamXTV (series episode)
+- `GET /resolve/torrent?tmdb_id=550&title=Fight%20Club&year=1999&type=movie&lang=en` — resolve the best torrent (movie)
+- `GET /resolve/torrent?tmdb_id=1396&title=Breaking%20Bad&year=2008&type=tv&season=1&episode=1&lang=de` — resolve the best torrent (series episode)
 - `GET /stream/proxy?url=<cdn url>` — stream proxy (see below)
 - `DELETE /cache/clear` — drop cached stream links
 
@@ -109,7 +111,7 @@ A successful answer looks like this:
 }
 ```
 
-## Skonflix, s.to, WatchLuna, Koddo and StreamXTV
+## Torrent, Skonflix, s.to, WatchLuna, Koddo and StreamXTV
 
 Pick the source in the top bar of the page. The page passes `lang=en|de` from
 the EN / GER toggle to all resolvers. The resolvers use it for their TMDB
@@ -117,6 +119,33 @@ lookups (`en-US` / `de-DE`) and for the s.to audio choice. Cache entries are per
 language. LookMovie lists English titles, so in German mode the resolver asks
 TMDB for the English title (`en-US`) and uses it for the LookMovie search.
 
+- **Torrent** (`torrentio.strem.fun`) — the resolver maps the TMDB ID to an
+  IMDb ID (TMDB `external_ids`), requests the Torrentio stream list for the
+  movie or `series/{imdb}:{season}:{episode}` and ranks the releases itself:
+  first the wanted language (`lang=de` prefers German audio or multi-audio,
+  `lang=en` prefers English or untagged releases; foreign-only flags go last),
+  then the quality tier (1080p, 720p, 4K, 480p, SD), then web-playable files
+  (MP4/H.264, more seeders, sensible size, fewer HEVC/HDR/remux files). CAM, TS,
+  screener and zero-seeder torrents are dropped.
+  **Debrid (recommended for reliable playback):** set
+  `TORRENTIO_DEBRID=realdebrid=KEY` (or another provider, for example
+  `alldebrid=KEY`, `premiumize=KEY`, `torbox=KEY`, `debridlink=KEY`) to get
+  cached torrents as direct HTTP links (`type: "mp4"` or `"hls"`) through the
+  Torrentio resolve URL. The resolver adds `debridoptions=nodownloadlinks`, so
+  uncached download links are left out, and a bad key returns a clear error.
+  Cached links play through the normal stream proxy and win equal-quality ties.
+  **Without a debrid key:** up to `TORRENT_MAX_RESULTS` (default 8) magnets are
+  returned as `playable_urls` with `type: "torrent"`, `quality`, `language`,
+  `seeders`, `size`, `filename`, `info_hash` and `file_idx`; the magnet carries
+  the indexer trackers plus public WebTorrent WSS trackers. The page plays a
+  magnet with WebTorrent over WebRTC (bundled at `public/webtorrent.min.js`; the
+  root service worker in `public/sw.js` serves the chunks to the video
+  element). Public WebTorrent swarms rarely have fast WebRTC peers, so a plain
+  magnet is tried only after every direct stream failed. The page starts
+  loading the best direct stream in the background while a magnet connects; a
+  magnet gets 5 seconds if a direct fallback exists, otherwise 10 seconds. Tune
+  with `TORRENTIO_BASE`, `TORRENT_BUDGET_SECONDS` (default 12) and
+  `TORRENT_MAX_RESULTS`.
 - **Skonflix** (`watch.skonflix.com`) — the resolver asks the watch player for
 the stream by TMDB ID. Its first working source is Punkflix
 (`/movie/{id}.json`, `/tv/{id}/{season}/{episode}.json`), which returns an HLS
@@ -157,7 +186,8 @@ link and VTT subtitles. Flikhub and Vidgold are fallbacks when Punkflix fails.
   falls back to StreamXTV's own search API. StreamXTV is an English source
   with movies and series.
 
-Base URLs can be changed with `STO_BASE`, `SKONFLIX_BASE`, `PUNKFLIX_BASE`,
+Base URLs can be changed with `TORRENTIO_BASE` (default
+`https://torrentio.strem.fun`), `STO_BASE`, `SKONFLIX_BASE`, `PUNKFLIX_BASE`,
 `FLIKHUB_BASE`, `VIDGOLD_BASE`, `KODDO_BASE` (default `https://koddo.to`,
 shared Cine API) and `WATCHLUNA_BASE` (default `https://watchluna.com`, used
 for WatchLuna page links). StreamXTV uses `STREAMXTV_BASE` (default

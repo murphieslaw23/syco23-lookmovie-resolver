@@ -12,7 +12,7 @@ Routes:
 - GET /api/resolve/lookmovie?tmdb_id=550&title=Fight+Club&year=1999&type=movie
 - GET /api/resolve/lookmovie?tmdb_id=1396&title=Breaking+Bad&year=2008&type=tv&season=1&episode=1
 - GET /api/resolve/skonflix, /api/resolve/sto, /api/resolve/watchluna,
-  /api/resolve/koddo, /api/resolve/streamxtv
+  /api/resolve/koddo, /api/resolve/streamxtv, /api/resolve/torrent
 - GET /api/stream/proxy?url=...&sig=... playlist and video-part proxy
 - GET /stream/proxy?url=...&sig=...     same handler
 
@@ -42,7 +42,7 @@ logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("syco23-resolver")
 
-BUILD_ID = "3.9.0"
+BUILD_ID = "3.11.0"
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
@@ -261,6 +261,20 @@ async def resolve_streamxtv_route(
     return JSONResponse(result)
 
 
+@app.get("/api/resolve/torrent")
+async def resolve_torrent_route(
+    req: _ResolveRequest = Depends(resolve_dependency("torrent")),
+) -> Any:
+    cached = _cache.get(req.key)
+    if cached is not None:
+        return JSONResponse(cached)
+    started = time.time()
+    result = await resolve_for_source("torrent", req)
+    result = _finalize(result, "torrent", req.tmdb_id, started)
+    _cache[req.key] = result
+    return JSONResponse(result)
+
+
 @app.get("/api/stream/proxy")
 @app.get("/stream/proxy")
 async def stream_proxy(
@@ -268,7 +282,7 @@ async def stream_proxy(
     url: str = Query(..., description="Full CDN URL, given by the resolver"),
     sig: str = Query("", description="Signature from the resolver"),
     token: str = Query("", description="Shared access token when ACCESS_TOKEN is set"),
-    src: str = Query("", description="Stream source: lookmovie, skonflix, sto, watchluna, koddo or streamxtv"),
+    src: str = Query("", description="Stream source: lookmovie, skonflix, sto, watchluna, koddo, streamxtv or torrent"),
 ) -> Any:
     """Fetch a playlist or video part for the browser, with the right headers."""
     proxy_token = _require_token(request, token)
