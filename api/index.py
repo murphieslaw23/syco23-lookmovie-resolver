@@ -1,5 +1,5 @@
 """
-SYCO23 — LookMovie Stream Resolver (Vercel function)
+CINEWIRE — Stream Resolver (Vercel function)
 
 Uses the current LookMovie v2 API (lmscript.xyz). It returns the real HLS
 stream links directly, so no ads are involved. The resolver code for every
