@@ -1,5 +1,5 @@
 # CINEWIRE
-CINEWIRE movie and series discovery and streaming frontend with LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV stream resolvers
+CINEWIRE movie and series discovery and streaming frontend with Torrent, LookMovie, Skonflix, s.to, WatchLuna, Koddo and StreamXTV stream resolvers
 
 ## Structure
 
@@ -23,8 +23,9 @@ CINEWIRE movie and series discovery and streaming frontend with LookMovie, Skonf
   tests with
   `node --test tests/explore-hub.test.js tests/rail-controller.test.js tests/rail-loaders.test.js`.
 - `api/_resolvers.py` — the shared resolver code. It resolves streams through
-  LookMovie (`lmscript.xyz`), Skonflix (its watch player → Punkflix HLS), s.to
-  (`serienstream.to` → VOE), WatchLuna / Koddo (shared Cine catalog and
+  Torrent (Torrentio over web, ranked by language, quality and web-playable
+  speed), LookMovie (`lmscript.xyz`), Skonflix (its watch player → Punkflix HLS),
+  s.to (`serienstream.to` → VOE), WatchLuna / Koddo (shared Cine catalog and
   Glendale player), and StreamXTV (its catalog API and FrameX TV players).
 - `api/_backend_shared.py` — the shared backend helpers. It holds the source
   table (query defaults and validation rules), the resolve query dependency,
@@ -37,8 +38,8 @@ CINEWIRE movie and series discovery and streaming frontend with LookMovie, Skonf
   Routes:
   `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,
   `/api/resolve/skonflix`, `/api/resolve/sto`, `/api/resolve/watchluna`,
-  `/api/resolve/koddo`, `/api/resolve/streamxtv`, `/api/stream/proxy` (also at
-  `/stream/proxy`).
+  `/api/resolve/koddo`, `/api/resolve/streamxtv`, `/api/resolve/torrent`,
+  `/api/stream/proxy` (also at `/stream/proxy`).
   `/api/resolve/lookmovie?tmdb_id=1396&title=Breaking+Bad&year=2008&type=tv&season=1&episode=1`
   resolves a series episode; `type=movie` (the default) resolves a movie.
 - `syco23-resolver/` — the local FastAPI app (Docker). It imports both shared
@@ -118,7 +119,11 @@ count, is not cached, so the next visit retries it.
 
 ## Sources
 
-Pick the source in the top bar of the page. The choice is saved in the browser.
+Pick the source in the top bar of the page, or in **Settings** on smaller
+screens. The choice is saved in the browser. A chosen source overrides stream
+quality: its streams are ranked first, and other sources stay as fallback.
+Plain peer-to-peer torrents still go last, because public WebTorrent swarms are
+unreliable.
 
 - **LookMovie** (default) — `GET /resolve/lookmovie?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en|de`.
   See the sections above and `syco23-resolver/README.md`. In German mode the
@@ -159,6 +164,37 @@ Pick the source in the top bar of the page. The choice is saved in the browser.
   and series pages under   `https://watchluna.com` and Koddo pages under `https://koddo.to`. Both sources
   accept movies and series and follow the page's EN / GER toggle (`lang=en|de`). The stream proxy
   sends the Koddo `Origin` and `Referer` for the edge host.
+- **Torrent** — `GET /resolve/torrent?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en|de`.
+  The resolver maps the TMDB ID to an IMDb ID (TMDB `external_ids`), asks
+  Torrentio (`torrentio.strem.fun`) for the torrent list of the movie or episode,
+  and ranks every release by itself: first the language (`lang=de` prefers
+  German audio or multi-audio; `lang=en` prefers English or untagged releases,
+  foreign-only flags go last), then the quality tier (1080p, 720p, 4K, 480p,
+  SD), then web-playable files (MP4/H.264, more seeders, sensible size, fewer
+  HEVC/HDR/remux files). CAM, TS and screener releases and torrents with no
+  seeders are dropped.
+  **Debrid (recommended for reliable playback):** set
+  `TORRENTIO_DEBRID=realdebrid=KEY` (or another provider, for example
+  `alldebrid=KEY`, `premiumize=KEY`, `torbox=KEY`, `debridlink=KEY`,
+  `offcloud=KEY`, `putio=KEY`, `easydebrid=KEY`) with your provider API key.
+  Torrentio then returns cached torrents as direct HTTP links (`type: "mp4"` or
+  `"hls"`) through its resolve URL; the resolver adds
+  `debridoptions=nodownloadlinks` so uncached download links are left out, and
+  a bad key returns a clear error. These cached links are picked before a
+  direct stream of the same quality and before any stream of lower quality,
+  and play through the normal stream proxy.
+  **Without a debrid key:** the answer holds up to `TORRENT_MAX_RESULTS`
+  magnets (`type: "torrent"`, plus `quality`, `language`, `seeders`, `size`,
+  `filename`, `info_hash`, `file_idx`) with public WebTorrent WSS trackers. The
+  page plays a magnet with WebTorrent over WebRTC (the bundled script
+  `public/webtorrent.min.js`; the service worker in `public/sw.js` serves the
+  file chunks to the video element). Public WebTorrent swarms rarely have fast
+  WebRTC peers, so a plain magnet is tried only after every direct stream
+  failed. The page starts loading the best direct stream in the background
+  while a magnet connects; a magnet gets 5 seconds if a direct fallback exists,
+  otherwise 10 seconds. Base and limits: `TORRENTIO_BASE` (default
+  `https://torrentio.strem.fun`), `TORRENT_BUDGET_SECONDS` (default 12) and
+  `TORRENT_MAX_RESULTS` (default 8).
 - **StreamXTV** (English) — `GET /resolve/streamxtv?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en`.
   `streamxtv.cloud` lists movies and series with TMDB IDs through
   `api.streamxtv.pro/api`. The resolver loads the title details (and the season
@@ -260,10 +296,9 @@ not set (the local resolver default), the resolver stays open.
 - The Vercel project currently linked to this GitHub
   repository. A push to `main` deploys `public/index.html`, the shared
   `api/_resolvers.py` and `api/_backend_shared.py` modules and the FastAPI
-  function `api/index.py` (routes under `/api`, plus `/resolve/lookmovie`,
-  `/resolve/skonflix`, `/resolve/sto`, `/resolve/watchluna`, `/resolve/koddo`,
-  `/resolve/streamxtv` and
-  `/stream/proxy` rewrites).
+  function `api/index.py` (routes under `/api`, plus   `/resolve/lookmovie`, `/resolve/skonflix`, `/resolve/sto`,
+  `/resolve/watchluna`, `/resolve/koddo`, `/resolve/streamxtv`,
+  `/resolve/torrent` and `/stream/proxy` rewrites).
 - The Docker build uses the repository root as its build context, so the image
   can copy both shared modules next to the local app. `docker-compose.yml` sets
   this automatically. For Fly, run `fly deploy --config syco23-resolver/fly.toml`

@@ -43,6 +43,7 @@
   img { display: block; }
   button { font: inherit; color: inherit; }
   .hidden { display: none !important; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 
   /* ---------- Header ---------- */
   header {
@@ -128,6 +129,9 @@
   .icon-btn.active { background: rgba(193, 139, 90, 0.16); border-color: rgba(193, 139, 90, 0.5); color: var(--accent); }
   .icon-btn .ui-icon { width: 20px; height: 20px; vertical-align: middle; }
   .lang-toggle { width: auto; min-width: 2.5rem; padding: 0 0.5rem; border-color: var(--line); background: var(--panel-2); font-size: 0.75rem; font-weight: 800; letter-spacing: 0.06em; }
+  .source-pref { display: flex; align-items: center; flex: 0 0 auto; }
+  .source-pref .select { min-height: 2.4rem; max-width: 8.5rem; padding: 0.35rem 0.5rem; font-size: 0.75rem; }
+  @media (max-width: 960px) { .header-actions .source-pref { display: none; } }
   .watchlist-nav .watchlist-count { position: absolute; top: -0.2rem; right: -0.25rem; min-width: 1.05rem; height: 1.05rem; padding: 0 0.22rem; border: 1px solid var(--line); border-radius: 999px; background: #1f232b; font-size: 0.625rem; line-height: 1rem; text-align: center; color: var(--accent); }
   .pwa-install[hidden] { display: none !important; }
   .switch {
@@ -706,6 +710,7 @@
     .grid { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
     .brand small { display: none; }
     .header-actions .mode-switch,
+    .header-actions .source-pref,
     .header-actions .watchlist-nav { display: none; }
   }
   @media (max-width: 520px) {
@@ -816,6 +821,10 @@
     <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
   </a>
   <div class="header-actions">
+    <label class="source-pref" title="Preferred stream source. A chosen source overrides quality. Auto uses the best available order." data-i18n-title="sourcePrefTitle">
+      <span class="sr-only" data-i18n="source">Source</span>
+      <select id="sourcePrefSelect" class="select select-sm" aria-label="Choose stream source" data-i18n-aria="sourceAria"></select>
+    </label>
     <div class="switch mode-switch" role="group" data-i18n-aria="modeAria">
       <button id="tabMovie" class="switch-btn active" type="button" aria-pressed="true"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-cinema"></use></svg><span data-i18n="movies">Movies</span></button>
       <button id="tabTv" class="switch-btn" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-library"></use></svg><span data-i18n="series">Series</span></button>
@@ -988,9 +997,10 @@
         <option value="de">Deutsch</option>
       </select>
     </label>
-    <label class="setting-row"><span data-i18n="settingResolver">Resolver</span>
+    <label class="setting-row"><span data-i18n="settingResolver">Source</span>
       <select id="settingResolver" class="select">
         <option value="auto" data-i18n="resolverAuto">Automatic</option>
+        <option value="torrent">Torrent</option>
         <option value="lookmovie">LookMovie</option>
         <option value="skonflix">Skonflix</option>
         <option value="sto">s.to</option>
@@ -999,7 +1009,7 @@
         <option value="streamxtv">StreamXTV</option>
       </select>
     </label>
-    <p class="settings-note" data-i18n="settingResolverNote">Automatic picks the best source for your language. Choosing one source uses only that source.</p>
+    <p class="settings-note" data-i18n="settingResolverNote">Automatic uses the best source for your language. A chosen source is ranked first; other sources stay as fallback.</p>
     <label class="setting-row"><span data-i18n="settingPreferredQuality">Preferred quality</span>
       <select id="settingQuality" class="select">
         <option value="auto" data-i18n="qualityAuto">Automatic (best available)</option>
@@ -1060,7 +1070,7 @@ const LOCAL_TMDB_API_KEY = '';
 let TMDB = IS_LOCAL ? 'https://api.themoviedb.org/3' : '/api/tmdb';
 let TMDB_KEY = IS_LOCAL ? 'api_key=' + LOCAL_TMDB_API_KEY + '&' : '';
 const IMG = 'https://image.tmdb.org/t/p/';
-const SOURCE_LABELS = { lookmovie: 'LookMovie', skonflix: 'Skonflix', sto: 's.to', watchluna: 'WatchLuna', koddo: 'Koddo', streamxtv: 'StreamXTV' };
+const SOURCE_LABELS = { torrent: 'Torrent', lookmovie: 'LookMovie', skonflix: 'Skonflix', sto: 's.to', watchluna: 'WatchLuna', koddo: 'Koddo', streamxtv: 'StreamXTV' };
 
 // Strings: [English, German]. The language toggle switches these, the
 // TMDB content language (every TMDB request goes through api()) and the audio
@@ -1097,6 +1107,8 @@ const STRINGS = {
   inCollection: [' in {name}', ' in {name}'],
   modeAria: ['Choose movies or series', 'Filme oder Serien wählen'],
   sourceAria: ['Choose stream source', 'Stream-Quelle wählen'],
+  sourceAuto: ['Auto (recommended)', 'Auto (empfohlen)'],
+  sourcePrefTitle: ['Preferred stream source. A chosen source overrides quality. Auto uses the best available order.', 'Bevorzugte Stream-Quelle. Eine gewählte Quelle überschreibt die Qualität. Auto nutzt die beste verfügbare Reihenfolge.'],
   streamxtvTitle: ['StreamXTV — English source with movies and series', 'StreamXTV — englische Quelle für Filme und Serien'],
   langAria: ['Language', 'Sprache'],
   langSwitchTo: ['Switch language to {lang}', 'Sprache auf {lang} umschalten'],
@@ -1226,8 +1238,8 @@ const STRINGS = {
   settingsTitle: ['Settings', 'Einstellungen'],
   close: ['Close', 'Schließen'],
   settingLanguage: ['Language', 'Sprache'],
-  settingResolver: ['Resolver', 'Resolver'],
-  settingResolverNote: ['Automatic picks the best source for your language. Choosing one source uses only that source.', 'Automatisch wählt die beste Quelle für deine Sprache. Eine feste Quelle nutzt nur diese Quelle.'],
+  settingResolver: ['Source', 'Quelle'],
+  settingResolverNote: ['Automatic uses the best source for your language. A chosen source is ranked first; other sources stay as fallback.', 'Automatisch nutzt die beste Quelle für deine Sprache. Eine gewählte Quelle steht vorn; andere Quellen bleiben als Ausweichoption.'],
   resolverAuto: ['Automatic', 'Automatisch'],
   settingPreferredQuality: ['Preferred quality', 'Bevorzugte Qualität'],
   settingMaxQuality: ['Maximum quality', 'Maximale Qualität'],
@@ -1275,10 +1287,12 @@ const state = {
   pickerShowId: null, seasons: [], season: 1, episodes: [], episode: 1, playing: null,
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
   authRequired: false, token: '', playedSource: 'lookmovie', lang: 'en', watchlist: [],
+  sourcePreference: 'auto', torrentReliable: false,
   streamCandidates: [], activeStreamIndex: -1, failedStreamIndexes: new Set(), streamContext: null,
   streamSession: 0, fallbackInProgress: false, hlsRecoveryCount: 0, preloadVideo: null, preloadHls: null,
   preparedCandidateIndex: -1, pendingSeek: 0, resumeContext: null, lastResumeSave: 0, resuming: false,
   resolverPreference: 'auto', qualityPreference: 'auto', maxQuality: 0,
+  torrentClient: null, torrentTimer: null, torrentCleanup: null, torrentScript: null, torrentSession: 0,
   resume: [], history: [],
 };
 const RESOLVER_CHOICES = ['auto'].concat(Object.keys(SOURCE_LABELS));
@@ -1296,8 +1310,13 @@ function isMediaItem(item) {
 state.autoplayNext = readPreference('autoplay-next') === '1';
 state.token = readPreference('access-token') || '';
 state.lang = readPreference('lang') === 'de' ? 'de' : 'en';
+const savedSourcePreference = readPreference('source-preference') || '';
 const savedResolver = readPreference('resolver') || '';
-state.resolverPreference = RESOLVER_CHOICES.includes(savedResolver) ? savedResolver : 'auto';
+const initialSourcePreference = RESOLVER_CHOICES.includes(savedSourcePreference)
+  ? savedSourcePreference
+  : (RESOLVER_CHOICES.includes(savedResolver) ? savedResolver : 'auto');
+state.sourcePreference = initialSourcePreference;
+state.resolverPreference = initialSourcePreference;
 const savedQuality = readPreference('quality') || '';
 state.qualityPreference = QUALITY_CHOICES.includes(savedQuality) ? savedQuality : 'auto';
 const savedMaxQuality = Number(readPreference('max-quality')) || 0;
@@ -1387,6 +1406,25 @@ const settingLanguage = el('settingLanguage');
 const settingResolver = el('settingResolver');
 const settingQuality = el('settingQuality');
 const settingMaxQuality = el('settingMaxQuality');
+const sourcePrefSelect = el('sourcePrefSelect');
+
+function applySourcePreference(value, persist = false) {
+  const preference = RESOLVER_CHOICES.includes(value) ? value : 'auto';
+  state.sourcePreference = preference;
+  state.resolverPreference = preference;
+  if (sourcePrefSelect) sourcePrefSelect.value = preference;
+  if (settingResolver) settingResolver.value = preference;
+  if (persist) {
+    try {
+      localStorage.setItem(storageKey('source-preference'), preference);
+      localStorage.setItem(storageKey('resolver'), preference);
+    } catch (e) {}
+  }
+}
+function syncSourceControls() {
+  if (sourcePrefSelect) sourcePrefSelect.value = state.sourcePreference;
+  if (settingResolver) settingResolver.value = state.sourcePreference;
+}
 chkAutoplay.checked = state.autoplayNext;
 
 function t(key, vars) {
@@ -1449,9 +1487,10 @@ trapDialogFocus(settingsGate, settingLanguage);
 
 function syncSettingsForm() {
   settingLanguage.value = state.lang;
-  settingResolver.value = state.resolverPreference;
+  settingResolver.value = state.sourcePreference;
   settingQuality.value = state.qualityPreference;
   settingMaxQuality.value = String(state.maxQuality);
+  if (sourcePrefSelect) sourcePrefSelect.value = state.sourcePreference;
 }
 function openSettings() {
   closeSearchPanel(false);
@@ -1478,11 +1517,10 @@ settingsForm.addEventListener('submit', (event) => {
   const resolver = RESOLVER_CHOICES.includes(settingResolver.value) ? settingResolver.value : 'auto';
   const quality = QUALITY_CHOICES.includes(settingQuality.value) ? settingQuality.value : 'auto';
   const maxQuality = Number(settingMaxQuality.value) || 0;
-  state.resolverPreference = resolver;
+  applySourcePreference(resolver, true);
   state.qualityPreference = quality;
   state.maxQuality = MAX_QUALITY_CHOICES.includes(maxQuality) ? maxQuality : 0;
   try {
-    localStorage.setItem(storageKey('resolver'), state.resolverPreference);
     localStorage.setItem(storageKey('quality'), state.qualityPreference);
     localStorage.setItem(storageKey('max-quality'), String(state.maxQuality));
   } catch (e) {}
@@ -1515,7 +1553,26 @@ let resolverBase = null;
 async function getResolverBase() {
   if (resolverBase !== null) return resolverBase;
   const saved = new URLSearchParams(location.search).get('resolver') || '';
-  if (saved) return (resolverBase = saved.replace(/\/+$/, ''));
+  if (saved) {
+    resolverBase = saved.replace(/\/+$/, '');
+    (async () => {
+      for (const path of ['/health', '/api/health']) {
+        try {
+          const r = await fetch(resolverBase + path, { cache: 'no-store' });
+          if (!r.ok) continue;
+          const j = await r.json();
+          if (!j || !(j.service || Array.isArray(j.sources))) continue;
+          state.authRequired = state.authRequired || !!j.auth;
+          state.torrentReliable = state.torrentReliable || !!j.torrent_debrid;
+          if (!readPreference('source-preference') && !readPreference('resolver') && state.lang === 'de' && state.torrentReliable) {
+            applySourcePreference('torrent');
+          }
+          break;
+        } catch (e) {}
+      }
+    })();
+    return resolverBase;
+  }
   if (location.protocol !== 'file:') {
     try {
       const r = await fetch('/health', { cache: 'no-store' });
@@ -1525,6 +1582,10 @@ async function getResolverBase() {
           TMDB = '/api/tmdb';
           TMDB_KEY = '';
           state.authRequired = !!j.auth;
+          state.torrentReliable = !!j.torrent_debrid;
+          if (!readPreference('source-preference') && !readPreference('resolver') && state.lang === 'de' && state.torrentReliable) {
+            applySourcePreference('torrent');
+          }
           return (resolverBase = '');
         }
       }
@@ -1532,7 +1593,14 @@ async function getResolverBase() {
     try {
       const r = await fetch('/api/health', { cache: 'no-store' });
       if (r.ok) {
-        try { state.authRequired = !!(await r.json()).auth; } catch (e) {}
+        try {
+          const j = await r.json();
+          state.authRequired = !!j.auth;
+          state.torrentReliable = !!j.torrent_debrid;
+          if (!readPreference('source-preference') && !readPreference('resolver') && state.lang === 'de' && state.torrentReliable) {
+            applySourcePreference('torrent');
+          }
+        } catch (e) {}
         return (resolverBase = '/api');
       }
     } catch (e) {}
@@ -2921,6 +2989,7 @@ function stopPlayback() {
   video.load();
   clearSubtitleTrack();
   if (state.hls) { state.hls.destroy(); state.hls = null; }
+  stopTorrentPlayback();
   state.streamSession += 1;
   state.streamCandidates = [];
   state.activeStreamIndex = -1;
@@ -2968,7 +3037,8 @@ function qualityScore(value) {
 }
 function rankStreamCandidates(candidates) {
   const max = Number(state.maxQuality) || 0;
-  const preferred = state.qualityPreference === 'auto' ? 0 : Number(state.qualityPreference) || 0;
+  const preferredQuality = state.qualityPreference === 'auto' ? 0 : Number(state.qualityPreference) || 0;
+  const preferredSource = state.sourcePreference && state.sourcePreference !== 'auto' ? state.sourcePreference : '';
   let pool = candidates.slice();
   if (max > 0) {
     const within = pool.filter((c) => qualityScore(c.stream.quality) <= max);
@@ -2979,18 +3049,32 @@ function rankStreamCandidates(candidates) {
     }
   }
   const prefRank = (score) => {
-    if (!preferred) return 0;
-    if (score === preferred) return 0;
+    if (!preferredQuality) return 0;
+    if (score === preferredQuality) return 0;
     if (score <= 0) return 9000;
-    return score < preferred ? 1000 + (preferred - score) : 5000 + (score - preferred);
+    return score < preferredQuality ? 1000 + (preferredQuality - score) : 5000 + (score - preferredQuality);
   };
   pool.sort((a, b) => {
+    // Plain P2P magnets always stay behind direct and cached debrid streams,
+    // even when the user prefers a torrent source.
+    const p2pA = String(a.stream.type || '').toLowerCase() === 'torrent' ? 1 : 0;
+    const p2pB = String(b.stream.type || '').toLowerCase() === 'torrent' ? 1 : 0;
+    if (p2pA !== p2pB) return p2pA - p2pB;
+    // A chosen source overrides quality. It is the highest rule for direct
+    // and cached debrid streams, so the preferred source wins first.
+    if (preferredSource) {
+      const prefA = a.source === preferredSource ? 1 : 0;
+      const prefB = b.source === preferredSource ? 1 : 0;
+      if (prefA !== prefB) return prefB - prefA;
+    }
     const qa = qualityScore(a.stream.quality);
     const qb = qualityScore(b.stream.quality);
     const pa = prefRank(qa);
     const pb = prefRank(qb);
     if (pa !== pb) return pa - pb;
     if (qa !== qb) return qb - qa;
+    const torrent = Number(isTorrentSource(b)) - Number(isTorrentSource(a));
+    if (torrent) return torrent;
     const hlsA = Number(String(a.stream.type || '').toLowerCase() === 'hls');
     const hlsB = Number(String(b.stream.type || '').toLowerCase() === 'hls');
     if (hlsA !== hlsB) return hlsB - hlsA;
@@ -3043,15 +3127,17 @@ async function playStream(startAt = null) {
     }
     if (state.token) qs.set('token', state.token);
 
-    // Automatic mode queries all language-compatible providers concurrently.
-    // A chosen resolver uses only that source.
-    const preferred = state.lang === 'de'
-      ? ['sto', 'koddo', 'lookmovie', 'skonflix', 'watchluna', 'streamxtv']
-      : ['lookmovie', 'skonflix', 'streamxtv', 'watchluna', 'koddo'];
-    const explicit = state.resolverPreference !== 'auto' && RESOLVER_CHOICES.includes(state.resolverPreference)
-      ? state.resolverPreference
-      : '';
-    const sources = explicit ? [explicit] : (tv ? preferred : preferred.filter((source) => source !== 'sto'));
+    // Language-compatible provider order. A chosen source preference is ranked
+    // first; "auto" keeps the language order. Direct streams and cached debrid
+    // links play before plain P2P magnets because public WebTorrent swarms
+    // rarely have fast WebRTC peers.
+    const autoPreferred = state.lang === 'de'
+      ? ['torrent', 'sto', 'koddo', 'lookmovie', 'skonflix', 'watchluna', 'streamxtv']
+      : ['torrent', 'lookmovie', 'skonflix', 'streamxtv', 'watchluna', 'koddo'];
+    const preference = state.sourcePreference && state.sourcePreference !== 'auto'
+      ? state.sourcePreference : '';
+    const preferred = autoPreferred.slice();
+    const sources = tv ? preferred : preferred.filter((source) => source !== 'sto');
     let sourceDetail = '';
     const resolved = await Promise.all(sources.map(async (source, sourceIndex) => {
       try {
@@ -3059,7 +3145,7 @@ async function playStream(startAt = null) {
         const data = await res.json().catch(() => ({}));
         if (res.status === 401) throw Object.assign(new Error(t('tokenRejected')), { auth: true });
         if (!res.ok || data.status !== 'success' || !Array.isArray(data.playable_urls)) {
-          if (explicit && data && data.detail) sourceDetail = String(data.detail);
+          if (preference && data && data.detail) sourceDetail = String(data.detail);
           return [];
         }
         return data.playable_urls.map((stream) => ({ stream, source, sourceIndex, data }));
@@ -3070,9 +3156,9 @@ async function playStream(startAt = null) {
     }));
     const candidates = resolved.flat();
     if (playSession !== state.streamSession) return false;
-    if (!candidates.length) throw new Error(sourceDetail || t('resolverNoUrls'));
-    // Keep the full ordered ladder: the first item fits the quality settings,
-    // and the next entries are retained as upgrade/fallback candidates.
+    if (!candidates.length) throw new Error((preference && sourceDetail) || t('resolverNoUrls'));
+    // Keep the full ordered ladder: the first item fits the source and quality
+    // settings, and the next entries are retained as upgrade/fallback candidates.
     state.streamCandidates = rankStreamCandidates(candidates);
     state.activeStreamIndex = 0;
     state.failedStreamIndexes = new Set();
@@ -3218,6 +3304,192 @@ function clearStreamPreloader() {
   state.preparedCandidateIndex = -1;
 }
 
+// Torrent streams arrive as magnet links. WebTorrent streams the chosen file
+// over WebRTC (P2P over the web); the root service worker (/sw.js) answers the
+// video element's range requests from the page, so no extra software is needed.
+const WEBTORRENT_SCRIPT_URL = '/webtorrent.min.js';
+// With a direct stream waiting as fallback, give the torrent only a short
+// head start; a higher-quality torrent with no fallback gets more time.
+const TORRENT_START_TIMEOUT_MS = 10000;
+const TORRENT_FALLBACK_TIMEOUT_MS = 5000;
+let torrentWorkerPromise = null;
+
+function stopTorrentPlayback() {
+  state.torrentSession += 1;
+  if (state.torrentTimer) { clearTimeout(state.torrentTimer); state.torrentTimer = null; }
+  if (state.torrentCleanup) {
+    const cleanup = state.torrentCleanup;
+    state.torrentCleanup = null;
+    try { cleanup(); } catch (e) {}
+  }
+  const client = state.torrentClient;
+  state.torrentClient = null;
+  if (client) { try { client.destroy(() => {}); } catch (e) {} }
+}
+
+function loadWebTorrent() {
+  if (window.WebTorrent) return Promise.resolve(window.WebTorrent);
+  if (state.torrentScript) return state.torrentScript;
+  state.torrentScript = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = WEBTORRENT_SCRIPT_URL;
+    script.async = true;
+    script.onload = () => {
+      if (window.WebTorrent) { resolve(window.WebTorrent); return; }
+      state.torrentScript = null;
+      reject(new Error('WebTorrent did not load'));
+    };
+    script.onerror = () => { state.torrentScript = null; reject(new Error('WebTorrent did not load')); };
+    document.head.appendChild(script);
+  });
+  return state.torrentScript;
+}
+
+function ensureTorrentWorker() {
+  if (torrentWorkerPromise) return torrentWorkerPromise;
+  torrentWorkerPromise = (async () => {
+    if (!('serviceWorker' in navigator) || !window.isSecureContext) {
+      throw new Error('Torrent playback needs a secure (HTTPS or localhost) page');
+    }
+    const oldController = navigator.serviceWorker.controller;
+    const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    const upgrading = Boolean(reg.installing || reg.waiting);
+    const worker = reg.installing || reg.waiting || reg.active;
+    if (!worker) throw new Error('Torrent worker is not ready');
+    if (worker.state !== 'activated') {
+      await new Promise((resolve, reject) => {
+        const onChange = () => {
+          if (worker.state === 'activated') { worker.removeEventListener('statechange', onChange); resolve(); }
+          else if (worker.state === 'redundant') { worker.removeEventListener('statechange', onChange); reject(new Error('Torrent worker failed')); }
+        };
+        worker.addEventListener('statechange', onChange);
+      });
+    }
+    await navigator.serviceWorker.ready;
+    // A freshly installed worker only serves fetches after it claims this page.
+    // Compare with the controller from before registering, because the
+    // controllerchange event may fire before this listener is added.
+    const hasNewController = () => Boolean(navigator.serviceWorker.controller) && navigator.serviceWorker.controller !== oldController;
+    const controlledNow = Boolean(navigator.serviceWorker.controller) && !upgrading;
+    if (!controlledNow && !hasNewController()) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 3000);
+        const onChange = () => {
+          if (!hasNewController()) return;
+          clearTimeout(timer);
+          navigator.serviceWorker.removeEventListener('controllerchange', onChange);
+          resolve();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', onChange);
+        onChange();
+      });
+    }
+    const controller = navigator.serviceWorker.controller;
+    if (!controller || controller.state !== 'activated') throw new Error('Torrent worker does not control this page');
+    return controller;
+  })().catch((error) => { torrentWorkerPromise = null; throw error; });
+  return torrentWorkerPromise;
+}
+
+function startTorrentPlayback(stream, session) {
+  const video = el('videoPlayer');
+  const magnet = String(stream.magnet || stream.url || '');
+  if (!/^magnet:/i.test(magnet)) { handleStreamFailure(session, 'invalid torrent'); return; }
+  const token = ++state.torrentSession;
+  let done = false;
+  const current = () => !done && state.streamSession === session && state.torrentSession === token;
+  const markReady = () => {
+    if (!current()) return;
+    done = true;
+    if (state.torrentTimer) { clearTimeout(state.torrentTimer); state.torrentTimer = null; }
+    setPlayIdle();
+    updateNextButton();
+    prepareNextStreamCandidate();
+    toast(t('streamLoaded'), 'ok');
+  };
+  const fail = (detail) => {
+    if (!current()) return;
+    done = true;
+    stopTorrentPlayback();
+    handleStreamFailure(session, detail || 'torrent failed');
+  };
+  const listeners = [];
+  const listen = (target, name, handler, options) => {
+    target.addEventListener(name, handler, options);
+    listeners.push(() => target.removeEventListener(name, handler, options));
+  };
+  state.torrentCleanup = () => { listeners.forEach((off) => off()); };
+  const startedAt = Date.now();
+  const hasFallback = nextCandidateIndex(state.activeStreamIndex, state.failedStreamIndexes, true) >= 0;
+  const onStartTimeout = () => {
+    state.torrentTimer = null;
+    if (!current()) return;
+    const elapsed = Date.now() - startedAt;
+    const fallbackReady = nextCandidateIndex(state.activeStreamIndex, state.failedStreamIndexes, true) >= 0;
+    // The direct fallback may have failed while the torrent was connecting;
+    // then the torrent gets the full start window.
+    if (!fallbackReady && elapsed < TORRENT_START_TIMEOUT_MS) {
+      state.torrentTimer = setTimeout(onStartTimeout, TORRENT_START_TIMEOUT_MS - elapsed);
+      return;
+    }
+    fail('torrent timeout');
+  };
+  state.torrentTimer = setTimeout(onStartTimeout, hasFallback ? TORRENT_FALLBACK_TIMEOUT_MS : TORRENT_START_TIMEOUT_MS);
+  // Start loading the best direct stream now, so it plays fast when the torrent stalls.
+  prepareNextStreamCandidate();
+  listen(video, 'loadedmetadata', () => { if (current()) video.play().catch(() => {}); }, { once: true });
+  listen(video, 'canplay', markReady, { once: true });
+  listen(video, 'playing', markReady, { once: true });
+  Promise.all([loadWebTorrent(), ensureTorrentWorker()]).then(([WebTorrent, worker]) => {
+    if (!current()) return;
+    const client = new WebTorrent({ maxConns: 40, dht: false, lsd: false, tracker: true });
+    state.torrentClient = client;
+    client.on('error', (error) => fail(error && error.message));
+    client.on('warning', () => {});
+    // Register the worker before the torrent is added: WebTorrent gives each
+    // file the worker that is set when its metadata arrives.
+    try { client.loadWorker(worker); } catch (error) { fail(error && error.message); return; }
+    const torrent = client.add(magnet, (torrent) => {
+      if (!current() || state.torrentClient !== client) return;
+      const files = (torrent.files || []).filter((file) => file && file.length > 0);
+      const videoRe = /\.(mp4|m4v|mkv|webm|mov|ogv)$/i;
+      const index = Number(stream.file_idx);
+      let file = Number.isInteger(index) && index >= 0 ? files[index] : null;
+      if (file && !videoRe.test(file.name)) file = null;
+      if (!file && stream.filename) {
+        const wanted = String(stream.filename).split('/').pop().toLowerCase();
+        file = files.find((item) => item.name.toLowerCase() === wanted || item.path.toLowerCase() === String(stream.filename).toLowerCase()) || null;
+      }
+      if (!file) file = files.slice().sort((a, b) => b.length - a.length).find((item) => videoRe.test(item.name)) || null;
+      if (!file) { fail('torrent has no playable video file'); return; }
+      try {
+        file.streamTo(video);
+        video.play().catch(() => {});
+      } catch (error) { fail(error && error.message); }
+    });
+    if (torrent && torrent.on) {
+      torrent.on('error', (error) => fail(error && error.message));
+      torrent.on('warning', () => {});
+    }
+  }).catch((error) => fail(error && error.message));
+}
+
+function isTorrentStream(stream) {
+  return String((stream && stream.type) || '').toLowerCase() === 'torrent';
+}
+
+function isTorrentSource(candidate) {
+  return Boolean(candidate && (candidate.source === 'torrent' || isTorrentStream(candidate.stream)));
+}
+
+function nextCandidateIndex(afterIndex, failedSet, skipTorrent) {
+  return state.streamCandidates.findIndex((candidate, index) => {
+    if (index <= afterIndex || failedSet.has(index)) return false;
+    if (!skipTorrent) return true;
+    return !isTorrentStream(candidate.stream);
+  });
+}
+
 function streamUrlFor(stream, base) {
   if (stream.proxy_url) return base + stream.proxy_url + (state.token ? '&token=' + encodeURIComponent(state.token) : '');
   return stream.url;
@@ -3225,7 +3497,7 @@ function streamUrlFor(stream, base) {
 
 function prepareNextStreamCandidate() {
   clearStreamPreloader();
-  const nextIndex = state.streamCandidates.findIndex((candidate, index) => index > state.activeStreamIndex && !state.failedStreamIndexes.has(index));
+  const nextIndex = nextCandidateIndex(state.activeStreamIndex, state.failedStreamIndexes, true);
   if (nextIndex < 0 || !state.streamContext) return;
   const candidate = state.streamCandidates[nextIndex];
   const src = streamUrlFor(candidate.stream, state.streamContext.base);
@@ -3252,10 +3524,14 @@ function prepareNextStreamCandidate() {
 function handleStreamFailure(session, detail) {
   if (session !== state.streamSession || state.fallbackInProgress) return;
   state.fallbackInProgress = true;
+  stopTorrentPlayback();
   const failedIndex = state.activeStreamIndex;
   if (failedIndex >= 0) state.failedStreamIndexes.add(failedIndex);
   clearStreamPreloader();
-  const nextIndex = state.streamCandidates.findIndex((candidate, index) => index > failedIndex && !state.failedStreamIndexes.has(index));
+  const failed = state.streamCandidates[failedIndex];
+  const wasTorrent = isTorrentStream(failed && failed.stream);
+  let nextIndex = wasTorrent ? nextCandidateIndex(failedIndex, state.failedStreamIndexes, true) : -1;
+  if (nextIndex < 0) nextIndex = nextCandidateIndex(failedIndex, state.failedStreamIndexes, false);
   if (nextIndex < 0) {
     state.fallbackInProgress = false;
     const video = el('videoPlayer'); video.onerror = null; video.pause();
@@ -3275,6 +3551,7 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   const card = el('playerCard');
   const video = el('videoPlayer');
   clearStreamPreloader();
+  stopTorrentPlayback();
   if (state.hls) { state.hls.destroy(); state.hls = null; }
   video.onerror = null;
   const session = ++state.streamSession;
@@ -3331,6 +3608,11 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
   };
   populateSubtitles(subtitles, base);
   video.addEventListener('loadedmetadata', () => applyPendingSeek(video, session), { once: true });
+
+  if (String(stream.type || '').toLowerCase() === 'torrent') {
+    startTorrentPlayback(stream, session);
+    return;
+  }
 
   const isMp4 = String(stream.type || '').toLowerCase() === 'mp4'
     || (!stream.type && /\.mp4(\?|$)/i.test(String(stream.url || src)));
@@ -3575,6 +3857,10 @@ function applyLanguage() {
     node.setAttribute('title', t(node.getAttribute('data-i18n-title')));
   });
   updateCardSaveLabels();
+  if (sourcePrefSelect && sourcePrefSelect.options.length) {
+    const first = sourcePrefSelect.options[0];
+    if (first && first.value === 'auto') first.textContent = t('sourceAuto');
+  }
   const otherLang = state.lang === 'en' ? 'Deutsch' : 'English';
   langToggle.textContent = state.lang === 'en' ? 'EN' : 'DE';
   langToggle.setAttribute('aria-label', t('langSwitchTo', { lang: otherLang }));
@@ -3630,7 +3916,21 @@ function setLang(lang) {
 tabMovie.addEventListener('click', () => setMode('movie'));
 tabTv.addEventListener('click', () => setMode('tv'));
 langToggle.addEventListener('click', () => setLang(state.lang === 'en' ? 'de' : 'en'));
-// Providers come from the language or from the resolver chosen in Settings.
+// Source preference: choose a preferred stream source; "auto" keeps the language order.
+if (sourcePrefSelect) {
+  const autoOption = document.createElement('option');
+  autoOption.value = 'auto';
+  autoOption.textContent = t('sourceAuto');
+  sourcePrefSelect.appendChild(autoOption);
+  Object.keys(SOURCE_LABELS).forEach((key) => {
+    const option = document.createElement('option');
+    option.value = key;
+    option.textContent = SOURCE_LABELS[key];
+    sourcePrefSelect.appendChild(option);
+  });
+  sourcePrefSelect.value = state.sourcePreference;
+  sourcePrefSelect.addEventListener('change', () => applySourcePreference(sourcePrefSelect.value, true));
+}
 el('seasonSelect').addEventListener('change', (e) => {
   if (state.current && state.currentType === 'tv') loadSeason(state.current.id, parseInt(e.target.value, 10) || 1);
 });
@@ -3733,6 +4033,7 @@ if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
   el('heroOverview').textContent = t('fileOverview');
 } else {
   getResolverBase().then(() => {
+    syncSourceControls();
     if (state.authRequired && !state.token) showTokenGate();
     state.started = true;
     updateBrowseControls();

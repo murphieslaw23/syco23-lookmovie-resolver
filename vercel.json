@@ -35,6 +35,10 @@
       "destination": "/api/resolve/streamxtv"
     },
     {
+      "source": "/resolve/torrent",
+      "destination": "/api/resolve/torrent"
+    },
+    {
       "source": "/stream/proxy",
       "destination": "/api/stream/proxy"
     }
