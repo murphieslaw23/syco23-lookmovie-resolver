@@ -1835,6 +1835,7 @@ function populateSeasonPicker(m) {
 }
 
 async function selectItem(listItem, scroll) {
+  el('hero').hidden = false;
   const mode = listItem.media_type === 'tv' || listItem.media_type === 'movie' ? listItem.media_type : state.mode;
   if (state.mode !== mode) {
     state.mode = mode;
