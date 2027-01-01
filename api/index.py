@@ -39,10 +39,10 @@ from fastapi.responses import JSONResponse
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 # httpx logs every request URL at INFO, which would put the TMDB key in the logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 
 BUILD_ID = "3.11.0"
-app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
+app = FastAPI(title="CINEWIRE Stream Resolver", version=BUILD_ID)
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET"], allow_headers=["*"]
 )
