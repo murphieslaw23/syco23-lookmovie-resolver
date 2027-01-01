@@ -756,7 +756,7 @@
         <span class="hero-rating hidden" id="heroRating" aria-label="Rating"></span>
       </div>
       <div class="hero-content">
-        <div class="eyebrow"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-discover"></use></svg><span data-i18n="featured">Featured pick</span></div>
+        <div class="eyebrow"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-discover"></use></svg><span id="featuredLabel">Featured random movie</span></div>
         <h1 id="heroTitle">Loading movies…</h1>
         <div class="facts" id="heroFacts"></div>
         <p class="overview" id="heroOverview">The page is fetching popular movies from TMDB.</p>
@@ -773,6 +773,7 @@
         <div class="hero-actions">
           <button id="btnPlay" class="btn btn-primary" disabled><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg>Play stream</button>
           <button id="btnAnother" class="btn">Another movie</button>
+          <button id="btnHeroWatchlist" class="btn btn-ghost" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span id="heroWatchlistLabel">Add to watchlist</span></button>
         </div>
         <p class="hint" data-i18n="hint">Stream availability depends on resolver access.</p>
       </div>
@@ -897,6 +898,10 @@ const STRINGS = {
   findAria: ['Find movies and series', 'Filme und Serien finden'],
   allGenres: ['All genres', 'Alle Genres'],
   featured: ['Featured pick', 'Empfohlener Titel'],
+  featuredRandomMovie: ['Featured random movie', 'Zufälliger Film'],
+  featuredRandomSeries: ['Featured random series', 'Zufällige Serie'],
+  addFeatured: ['Add to watchlist', 'Zur Merkliste hinzufügen'],
+  removeFeatured: ['Remove from watchlist', 'Aus Merkliste entfernen'],
   loadingMovies: ['Loading movies…', 'Filme werden geladen…'],
   loadingSeries: ['Loading series…', 'Serien werden geladen…'],
   browseLoadingMovies: ['The page is fetching popular movies from TMDB.', 'Die Seite lädt beliebte Filme von TMDB.'],
@@ -1332,6 +1337,7 @@ function toggleWatchlist(item) {
   }
   persistWatchlist();
   updateCardSaveLabels();
+  updateHeroWatchlistButton();
   if (state.view === 'watchlist') renderWatchlist();
   else if (state.movies.length) {
     const top = state.movies.slice(0, 24);
@@ -1458,6 +1464,7 @@ function listPath(page, mode, view, query, genreId) {
 
 function resetHero(title, overview) {
   state.current = null;
+  updateHeroWatchlistButton();
   state.currentType = state.mode;
   state.playing = null;
   if (state.hls) { state.hls.destroy(); state.hls = null; }
@@ -1656,9 +1663,20 @@ function renderHeroFacts(m) {
   facts.innerHTML = bits.map((b) => '<span>' + b + '</span>').join('<span style="opacity:.35">·</span>');
 }
 
+function updateHeroWatchlistButton() {
+  const button = el('btnHeroWatchlist');
+  const label = el('heroWatchlistLabel');
+  const item = state.current;
+  const tv = state.currentType === 'tv';
+  el('featuredLabel').textContent = t(tv ? 'featuredRandomSeries' : 'featuredRandomMovie');
+  button.disabled = !item || !item.id;
+  const saved = !!(item && item.id && isSaved({ ...item, media_type: state.currentType }));
+  button.setAttribute('aria-pressed', String(saved));
+  label.textContent = t(saved ? 'removeFeatured' : 'addFeatured');
+}
 function setHero(m) {
   state.current = m;
-  state.currentType = state.mode;
+  state.currentType = m.media_type === 'tv' || m.media_type === 'movie' ? m.media_type : state.mode;
   state.hls && state.hls.destroy();
   state.hls = null;
   state.playing = null;
@@ -1669,7 +1687,8 @@ function setHero(m) {
   clearSubtitleTrack();
   el('playerCard').classList.add('hidden');
 
-  const tv = state.mode === 'tv';
+  const tv = state.currentType === 'tv';
+  updateHeroWatchlistButton();
   el('heroTitle').textContent = titleOf(m);
   el('heroBg').style.backgroundImage = m.backdrop_path
     ? 'url("' + backdropUrl(m.backdrop_path) + '")'
@@ -2524,6 +2543,9 @@ searchInput.addEventListener('search', () => {
 });
 el('btnClear').addEventListener('click', clearBrowse);
 btnPick.addEventListener('click', pickRandom);
+el('btnHeroWatchlist').addEventListener('click', () => {
+  if (state.current && state.current.id) toggleWatchlist({ ...state.current, media_type: state.currentType });
+});
 el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', playStream);
 btnMore.addEventListener('click', () => loadPage(state.page + 1));
