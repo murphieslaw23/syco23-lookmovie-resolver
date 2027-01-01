@@ -1336,10 +1336,9 @@ const sessionStats = (() => {
     if (!saved || typeof saved !== 'object') return defaults;
     return {
       ...defaults,
-      ...saved,
       startedAt: Number(saved.startedAt) || defaults.startedAt,
       searches: Number(saved.searches) || 0,
-      playbackAttempts: Number(saved.playbackAttempts ?? saved.streamStarts) || 0,
+      playbackAttempts: Number(saved.playbackAttempts) || 0,
       watchlistAdds: Number(saved.watchlistAdds) || 0,
     };
   } catch (e) { return defaults; }
