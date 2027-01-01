@@ -3116,13 +3116,16 @@ function sourceOrderFor(lang, tv) {
   return tv ? list.slice() : list.filter((source) => source !== 'sto');
 }
 
-function titleSourceKey(m, tv) {
-  return (tv ? 'tv' : 'movie') + ':' + String(m.id);
+function titleSourceKey(m, tv, season = 1, episode = 1) {
+  return tv
+    ? 'tv:' + String(m.id) + ':' + String(season) + ':' + String(episode)
+    : 'movie:' + String(m.id);
 }
 
-// Empty sources are remembered per title for the current play session only
-// (in memory, never stored). playStream() clears this map when a new play
-// starts, so a weak source does not come back during the same play or fallback.
+// Empty sources are remembered per title (per season and episode for series)
+// for the current play session only (in memory, never stored). playStream()
+// clears this map when a new play starts, so a weak source does not come back
+// during the same play or fallback.
 function emptySourcesFor(key) {
   let set = state.emptySourcesByTitle.get(key);
   if (!set) {
@@ -3214,7 +3217,7 @@ async function playStream(startAt = null) {
     // ladder. Direct streams and cached debrid links rank before plain P2P
     // magnets because public WebTorrent swarms rarely have fast WebRTC peers.
     const order = sourceOrderFor(state.lang, tv);
-    const titleKey = titleSourceKey(m, tv);
+    const titleKey = titleSourceKey(m, tv, season, episode);
     const empty = emptySourcesFor(titleKey);
     const preference = state.sourcePreference && state.sourcePreference !== 'auto'
       ? state.sourcePreference : '';
@@ -3766,7 +3769,14 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     // Retry one recoverable HLS failure; then fail over to the next candidate.
     state.hls.on(Hls.Events.ERROR, (e, d) => {
       if (!d.fatal || state.streamSession !== session) return;
-      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.NETWORK_ERROR) { state.hlsRecoveryCount += 1; state.hls.startLoad(); return; }
+      if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.NETWORK_ERROR) {
+        state.hlsRecoveryCount += 1;
+        // A manifest failure needs a fresh loadSource(); startLoad() does
+        // nothing before the manifest is parsed and would stall playback.
+        if (String(d.details || '').toLowerCase().includes('manifest')) state.hls.loadSource(src);
+        else state.hls.startLoad();
+        return;
+      }
       if (state.hlsRecoveryCount < 1 && d.type === Hls.ErrorTypes.MEDIA_ERROR) { state.hlsRecoveryCount += 1; state.hls.recoverMediaError(); return; }
       handleStreamFailure(session, d.details || 'HLS fatal error');
     });

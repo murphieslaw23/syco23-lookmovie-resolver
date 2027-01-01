@@ -126,10 +126,11 @@ stalled source does not hang playback. If that resolve returns no playable
 streams, fails or times out, the page runs one parallel resolve of the rest of
 the live language ladder. The chosen source's streams are the first fallback:
 the rest of the ladder is resolved once more only after all of its streams fail
-to play. A source that returns no streams for a title stays dropped for the
-current play attempt, including its fallback. The next play starts a new
-session and tries the sources again. This memory is kept in the page only and
-is never saved. Plain peer-to-peer torrents always sort last, even for a
+to play. A source that returns no streams stays dropped for the current play
+attempt, including its fallback. For series this key is the TMDB ID plus season
+and episode; for movies it is the TMDB ID. The next play starts a new session
+and tries the sources again. This memory is kept in the page only and is never
+saved. Plain peer-to-peer torrents always sort last, even for a
 preferred torrent source, so a cached debrid link plays before a slow magnet.
 Auto uses the language order with the same sort.
 
