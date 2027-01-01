@@ -47,3 +47,13 @@ test('mobile layout retains safe-area navigation and compact breakpoints', () =>
   assert.match(html, /padding-bottom:[^;]*env\(safe-area-inset-bottom\)/);
   assert.match(html, /mobile-nav \{ position: fixed/);
 });
+
+test('HLS.js is requested only after the selected stream is identified as HLS', () => {
+  const start = html.indexOf('async function attachStream(');
+  const end = html.indexOf('\nfunction setMode(', start);
+  const attach = html.slice(start, end);
+  const typeGate = attach.indexOf('if (!isHlsStream)');
+  const loader = attach.indexOf('await loadHls()');
+  assert.ok(typeGate >= 0 && loader > typeGate, 'unknown stream types must be rejected before importing HLS.js');
+  assert.match(attach.slice(0, loader), /streamType === 'hls'[\s\S]*?\.m3u8/);
+});
