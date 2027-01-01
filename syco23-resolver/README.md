@@ -113,10 +113,13 @@ A successful answer looks like this:
 
 ## Torrent, Skonflix, s.to, WatchLuna, Koddo and StreamXTV
 
-Pick the source in the top bar of the page. The page passes `lang=en|de` from
-the EN / GER toggle to all resolvers. The resolvers use it for their TMDB
-lookups (`en-US` / `de-DE`) and for the s.to audio choice. Cache entries are per
-language. LookMovie lists English titles, so in German mode the resolver asks
+Pick the source in the top bar of the page. The choice is saved in the
+browser. A chosen source overrides stream quality. Plain peer-to-peer
+torrents still go last, because public WebTorrent swarms are unreliable.
+The page passes `lang=en|de` from the EN / GER toggle to all resolvers.
+The resolvers use it for their TMDB lookups (`en-US` / `de-DE`) and for
+the s.to audio choice. Cache entries are per language.
+LookMovie lists English titles, so in German mode the resolver asks
 TMDB for the English title (`en-US`) and uses it for the LookMovie search.
 
 - **Torrent** (`torrentio.strem.fun`) — the resolver maps the TMDB ID to an

@@ -730,7 +730,7 @@
       <button id="langEn" class="switch-btn active" type="button" aria-pressed="true">EN</button>
       <button id="langDe" class="switch-btn" type="button" aria-pressed="false">GER</button>
     </div>
-    <label class="source-pref" title="Preferred stream source. Auto uses the best available order." data-i18n-title="sourcePrefTitle">
+    <label class="source-pref" title="Preferred stream source. A chosen source overrides quality. Auto uses the best available order." data-i18n-title="sourcePrefTitle">
       <span class="sr-only" data-i18n="source">Source</span>
       <select id="sourcePrefSelect" class="select select-sm" aria-label="Stream source" data-i18n-aria="sourceAria"></select>
     </label>
@@ -887,7 +887,7 @@ const STRINGS = {
   modeAria: ['Choose movies or series', 'Filme oder Serien wählen'],
   sourceAria: ['Choose stream source', 'Stream-Quelle wählen'],
   sourceAuto: ['Auto (recommended)', 'Auto (empfohlen)'],
-  sourcePrefTitle: ['Preferred stream source. Auto uses the best available order.', 'Bevorzugte Stream-Quelle. Auto nutzt die beste verfügbare Reihenfolge.'],
+  sourcePrefTitle: ['Preferred stream source. A chosen source overrides quality. Auto uses the best available order.', 'Bevorzugte Stream-Quelle. Eine gewählte Quelle überschreibt die Qualität. Auto nutzt die beste verfügbare Reihenfolge.'],
   streamxtvTitle: ['StreamXTV — English source with movies and series', 'StreamXTV — englische Quelle für Filme und Serien'],
   langAria: ['Language', 'Sprache'],
   pickRandomMovie: ['Pick a random movie', 'Zufälliger Film'],
@@ -2007,10 +2007,10 @@ async function playStream() {
     }
     if (state.token) qs.set('token', state.token);
 
-    // Language-compatible provider order. A chosen source preference is used on
-    // its own; "auto" keeps the language order. Direct streams and cached debrid
-    // links play first; plain P2P magnets go last because public WebTorrent
-    // swarms rarely have fast WebRTC peers.
+    // Language-compatible provider order. A chosen source preference is used
+    // first; "auto" keeps the language order. Direct streams and cached debrid
+    // links play before plain P2P magnets because public WebTorrent swarms
+    // rarely have fast WebRTC peers.
     const autoPreferred = state.lang === 'de'
       ? ['torrent', 'sto', 'koddo', 'lookmovie', 'skonflix', 'watchluna', 'streamxtv']
       : ['torrent', 'lookmovie', 'skonflix', 'streamxtv', 'watchluna', 'koddo'];
@@ -2045,6 +2045,8 @@ async function playStream() {
       const p2pA = String(a.stream.type || '').toLowerCase() === 'torrent' ? 1 : 0;
       const p2pB = String(b.stream.type || '').toLowerCase() === 'torrent' ? 1 : 0;
       if (p2pA !== p2pB) return p2pA - p2pB;
+      // A chosen source overrides quality. It is the highest rule for direct
+      // and cached debrid streams, so the preferred source wins first.
       if (preference) {
         const prefA = a.source === preference ? 1 : 0;
         const prefB = b.source === preference ? 1 : 0;

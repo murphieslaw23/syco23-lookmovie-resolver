@@ -79,6 +79,9 @@ filter for the new mode.
 ## Sources
 
 Pick the source in the top bar of the page. The choice is saved in the browser.
+A chosen source overrides stream quality: its streams are ranked first. Plain
+peer-to-peer torrents still go last, because public WebTorrent swarms are
+unreliable.
 
 - **LookMovie** (default) — `GET /resolve/lookmovie?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en|de`.
   See the sections above and `syco23-resolver/README.md`. In German mode the
