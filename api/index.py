@@ -79,18 +79,21 @@ _tmdb_cache: TTLCache = TTLCache(maxsize=TMDB_CACHE_MAXSIZE, ttl=TMDB_CACHE_TTL_
 # Signs proxy links so a fresh function instance still trusts a link from an
 # earlier resolve. TMDB_API_KEY is a server secret and stays identical across
 # instances, so it doubles as the signing key.
-PROXY_SECRET = (
-    os.getenv("PROXY_SECRET") or TMDB_API_KEY or "syco23-lookmovie-proxy"
-).encode()
+PROXY_SECRET = (os.getenv("PROXY_SECRET") or TMDB_API_KEY).strip().encode()
 
 
 def _sign(url: str, proxy_index: Optional[int] = None) -> str:
+    if not PROXY_SECRET:
+        raise HTTPException(
+            status_code=503,
+            detail="Set PROXY_SECRET or TMDB_API_KEY to enable signed stream proxy URLs.",
+        )
     payload = url if proxy_index is None else "%s|%d" % (url, proxy_index)
     return hmac.new(PROXY_SECRET, payload.encode("utf-8"), hashlib.sha256).hexdigest()[:24]
 
 
 def _valid_sig(url: str, sig: str, proxy_index: Optional[int] = None) -> bool:
-    if not sig:
+    if not PROXY_SECRET or not sig:
         return False
     if hmac.compare_digest(_sign(url, proxy_index), sig):
         return True
