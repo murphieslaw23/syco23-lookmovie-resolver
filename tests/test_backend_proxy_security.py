@@ -91,6 +91,79 @@ class StreamProxyRedirectTests(unittest.TestCase):
         self.run_async(scenario())
         self.assertEqual(len(requested), 4)
 
+
+
+    def test_malformed_redirect_url_fails_with_gateway_error(self):
+        requested = []
+
+        def handler(request):
+            requested.append(str(request.url))
+            return httpx.Response(302, headers={"location": "http://[invalid-ipv6/"})
+
+        async def scenario():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with self.assertRaises(HTTPException) as raised:
+                    await _send_stream_request(
+                        client,
+                        "https://cdn.example/start",
+                        {},
+                        reject_private_redirect=True,
+                    )
+                self.assertEqual(raised.exception.status_code, 502)
+
+        self.run_async(scenario())
+        self.assertEqual(len(requested), 1)
+
+    def test_public_cross_host_redirect_is_allowed(self):
+        requested = []
+
+        def handler(request):
+            requested.append(str(request.url))
+            if request.url.host == "cdn.example":
+                return httpx.Response(302, headers={"location": "https://media.example/video.m3u8"})
+            return httpx.Response(200, content=b"#EXTM3U")
+
+        async def scenario():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                response = await _send_stream_request(
+                    client,
+                    "https://cdn.example/start",
+                    {},
+                    reject_private_redirect=True,
+                )
+                try:
+                    self.assertEqual(response.status_code, 200)
+                    self.assertEqual(str(response.url), "https://media.example/video.m3u8")
+                finally:
+                    await response.aclose()
+
+        self.run_async(scenario())
+        self.assertEqual(
+            requested,
+            ["https://cdn.example/start", "https://media.example/video.m3u8"],
+        )
+
+    def test_trailing_dot_localhost_is_rejected(self):
+        requested = []
+
+        def handler(request):
+            requested.append(str(request.url))
+            return httpx.Response(302, headers={"location": "http://localhost./admin"})
+
+        async def scenario():
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                with self.assertRaises(HTTPException) as raised:
+                    await _send_stream_request(
+                        client,
+                        "https://cdn.example/start",
+                        {},
+                        reject_private_redirect=True,
+                    )
+                self.assertEqual(raised.exception.status_code, 502)
+
+        self.run_async(scenario())
+        self.assertEqual(requested, ["https://cdn.example/start"])
+
     def test_redirect_without_location_fails_closed(self):
         requested = []
 
