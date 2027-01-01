@@ -318,8 +318,16 @@ async def _send_stream_request(
 
     current_url = target
     for redirect_count in range(max_redirects + 1):
-        parsed = urlparse(current_url)
-        host = (parsed.hostname or "").lower()
+        try:
+            parsed = urlparse(current_url)
+            host = (parsed.hostname or "").lower().rstrip(".")
+            # Accessing .port also validates an explicit port number.
+            _ = parsed.port
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server returned an invalid redirect URL.",
+            ) from exc
         if (
             parsed.scheme not in ("http", "https")
             or not host
