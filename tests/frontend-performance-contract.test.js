@@ -86,10 +86,11 @@ test('session statistics sit outside the ARIA result list', () => {
 });
 
 test('public backend metadata and docs use the CINEWIRE product identity', () => {
-  const api = fs.readFileSync(path.join(root, 'api/index.py'), 'utf8');
-  const local = fs.readFileSync(path.join(root, 'syco23-resolver/app.py'), 'utf8');
-  const shared = fs.readFileSync(path.join(root, 'api/_backend_shared.py'), 'utf8');
-  const localReadme = fs.readFileSync(path.join(root, 'syco23-resolver/README.md'), 'utf8');
+  const repoRoot = path.join(__dirname, '..');
+  const api = fs.readFileSync(path.join(repoRoot, 'api/index.py'), 'utf8');
+  const local = fs.readFileSync(path.join(repoRoot, 'syco23-resolver/app.py'), 'utf8');
+  const shared = fs.readFileSync(path.join(repoRoot, 'api/_backend_shared.py'), 'utf8');
+  const localReadme = fs.readFileSync(path.join(repoRoot, 'syco23-resolver/README.md'), 'utf8');
 
   assert.match(api, /FastAPI\(title="CINEWIRE Stream Resolver"/);
   assert.match(local, /FastAPI\(title="CINEWIRE Stream Resolver"/);
