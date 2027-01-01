@@ -300,6 +300,16 @@ so strangers cannot spend the LookMovie proxy bandwidth. API clients can send th
 token as `?token=...` or as an `X-Access-Token` header. When `ACCESS_TOKEN` is
 not set (the local resolver default), the resolver stays open.
 
+## Stream proxy signing secret
+
+The Vercel stream proxy signs CDN URLs with HMAC. Set a dedicated, stable
+`PROXY_SECRET` in the Vercel project (Production) and redeploy. Generate one
+with `openssl rand -hex 32`. When `PROXY_SECRET` is omitted, the deployment
+uses `TMDB_API_KEY` as its signing key for compatibility. If neither value is
+configured, signed stream proxy URLs fail closed with HTTP 503; no public
+fallback secret is used. Keep this value stable across deployments so cached
+resolver responses remain valid.
+
 ## Deployment
 
 - The Vercel project currently linked to this GitHub
