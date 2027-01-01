@@ -1,5 +1,5 @@
 """
-SYCO23 — LookMovie Stream Resolver
+CINEWIRE — Stream Resolver
 FastAPI backend that resolves LookMovie HLS stream URLs and the other sources.
 
 The resolver code for every source lives in api/_resolvers.py and the shared
@@ -38,7 +38,7 @@ load_dotenv()
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
 # httpx logs every request URL at INFO, which would put the TMDB key in the logs.
 logging.getLogger("httpx").setLevel(logging.WARNING)
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 
 _APP_DIR = Path(__file__).resolve().parent
 _API_DIR = _APP_DIR.parent / "api"
