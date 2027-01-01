@@ -361,7 +361,13 @@ async def _send_stream_request(
                 status_code=502,
                 detail="The stream server redirected too many times.",
             )
-        current_url = urljoin(str(response.url), location)
+        try:
+            current_url = urljoin(str(response.url), location)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=502,
+                detail="The stream server returned an invalid redirect URL.",
+            ) from exc
 
     raise HTTPException(
         status_code=502,
