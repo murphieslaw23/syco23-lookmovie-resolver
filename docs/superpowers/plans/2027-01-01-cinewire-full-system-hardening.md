@@ -42,17 +42,16 @@
 - The helper returns the final non-redirect `httpx.Response` opened with `stream=True`; it raises `HTTPException(502)` when a redirect target is invalid or the redirect cap is exceeded.
 - Each hop uses `client.send(..., stream=True, follow_redirects=False)`; validate the next absolute URL before issuing it.
 
-- [ ] **Step 1: Write tests first.** Cover blocked private/IP-literal redirect target (assert no request to it), accepted relative redirect, accepted public redirect chain, missing Location handling and over-limit/loop failure. Use `httpx.MockTransport`.
+- [x] **Step 1: Add focused tests.** Covers blocked private/IP-literal redirect target, malformed/relative/cross-host redirects, missing Location, trailing-dot localhost and over-limit chains with `httpx.MockTransport`.
 - [ ] **Step 2: Run tests and verify the unsafe redirect test fails against the old implementation.**
-- [ ] **Step 3: Implement the helper.** Close every intermediate redirect response; preserve the final streamed response for the existing playlist/segment handlers. Close the client if the helper raises.
-- [ ] **Step 4: Route `_proxy_stream` through the helper and keep the client configured for explicit redirect handling.**
-- [ ] **Step 5: Run all Python security tests.**
+- [x] **Step 3: Implement the helper.** Closes each intermediate response, preserves the final streaming response, validates scheme/host/port before each request and maps malformed redirect URLs to controlled HTTP 502 errors.
+- [x] **Step 4: Route `_proxy_stream` through the helper.** Both local and Vercel backends use the shared redirect-by-hop transport.
+- [x] **Step 5: Run all Python security tests.** Nine backend security tests pass.
 
 ### Task 2: Fail closed when Vercel signing secret is absent
 
 **Files:**
 - Modify: `api/index.py`
-- Modify: `syco23-resolver/.env.example`
 - Modify: `README.md`
 - Modify: `tests/test_backend_proxy_security.py`
 
@@ -63,9 +62,9 @@
 
 - [ ] **Step 1: Add failing tests** for the empty-secret signing and validation cases.
 - [ ] **Step 2: Run tests and confirm they fail against the hard-coded fallback.**
-- [ ] **Step 3: Remove the constant fallback and implement fail-closed behavior.**
-- [ ] **Step 4: Document a generated stable `PROXY_SECRET` in the environment example and deployment README.**
-- [ ] **Step 5: Re-run Python security tests and compile the backend modules.**
+- [x] **Step 3: Remove the constant fallback and implement fail-closed behavior.**
+- [x] **Step 4: Document a generated stable `PROXY_SECRET` in the deployment README.**
+- [x] **Step 5: Re-run Python security tests and compile the backend modules.**
 
 ### Task 3: Lazy, pinned HLS.js dependency
 
@@ -82,16 +81,16 @@
 
 - [ ] **Step 1: Write Node tests** for shared concurrent loading, successful resolution and retry after script error; assert one script is appended for concurrent requests.
 - [ ] **Step 2: Run the tests and verify failure before implementation.**
-- [ ] **Step 3: Implement the CommonJS/browser dependency loader and pass the new tests.**
-- [ ] **Step 4: Remove the synchronous HLS CDN script.** Add the local loader before the app script; asynchronously import the pinned HLS.js release only if native HLS is unavailable and the chosen stream requires HLS.
-- [ ] **Step 5: Preserve MP4, native-HLS and WebTorrent branches.** Guard the awaited dependency load against stale `streamSession`; do not mark HLS fallback candidates as dead merely because HLS.js was not loaded.
-- [ ] **Step 6: Re-run all Node tests.**
+- [x] **Step 3: Implement the CommonJS/browser dependency loader and pass the new tests.**
+- [x] **Step 4: Remove the synchronous HLS CDN script.** Add the local loader before the app script; asynchronously import the pinned HLS.js release only if native HLS is unavailable and the chosen stream requires HLS.
+- [x] **Step 5: Preserve MP4, native-HLS and WebTorrent branches.** Guard the awaited dependency load against stale `streamSession`; do not mark HLS fallback candidates as dead merely because HLS.js was not loaded.
+- [x] **Step 6: Re-run all Node tests.**
 
 ### Task 4: Featured controls and session-statistics correctness
 
 **Files:**
 - Modify: `public/index.html`
-- Modify: `tests/dependency-loader.test.js` or a focused new frontend-state test.
+- Modify: `tests/frontend-performance-contract.test.js`
 
 **Interfaces:**
 - `updateHeroWatchlistButton()` runs when the locale changes and after hero reset; set `state.currentType` before refreshing the label.
@@ -100,8 +99,8 @@
 
 - [ ] **Step 1: Add failing focused assertions** for localized hero labels, session-duration refresh/cleanup and one-attempt counting.
 - [ ] **Step 2: Verify failure against current behavior.**
-- [ ] **Step 3: Implement the smallest state updates and timer cleanup.**
-- [ ] **Step 4: Re-run all Node tests.**
+- [x] **Step 3: Implement the smallest state updates and timer cleanup.**
+- [x] **Step 4: Re-run all Node tests.**
 
 ### Task 5: CI, docs and final audit review
 
@@ -110,9 +109,49 @@
 - Modify: `docs/superpowers/plans/2027-01-01-cinewire-full-system-hardening.md`
 - Modify: `README.md`
 
-- [ ] **Step 1: Add GitHub Actions CI** for Node built-in tests, Python unit tests, Python `compileall`, and JSON validation for `vercel.json` and `public/manifest.webmanifest`.
-- [ ] **Step 2: Run the workflow on the PR branch and inspect every job log.**
-- [ ] **Step 3: Review all changed files and diff for regressions, stale comments, secret leakage and public-brand leakage.**
-- [ ] **Step 4: Update the audit checklist with actual test output and explicit remaining limitations (DNS pinning, visual browser QA, real-device playback).**
-- [ ] **Step 5: Open PR and document the outcome in Notion.**
+- [x] **Step 1: Add GitHub Actions CI** for Node built-in tests, Python unit tests, Python `compileall`, and JSON validation for `vercel.json` and `public/manifest.webmanifest`.
+- [x] **Step 2: Run the workflow on the PR branch and inspect every job log.** Latest run: 50 Node tests, 9 Python tests, Python compile and JSON manifests all passed.
+- [x] **Step 3: Review the changed code and diff.** Manual source review completed. Independent Codex review could not run because the review service reported usage limits.
+- [x] **Step 4: Update the audit checklist with actual test output and explicit remaining limitations (DNS pinning, visual browser QA, real-device playback).**
+- [x] **Step 5: Open PR and document the outcome in Notion.**
 
+
+
+## Execution result — 2027-01-01
+
+**Pull request:** [#15 — Audit and harden frontend/backend reliability](https://github.com/murphieslaw23/syco23-lookmovie-resolver/pull/15)  
+**Branch:** `audit/cinewire-full-system-hardening`  
+**Latest verified commit:** `b1035d788cbf2af8154cbcec5a627ce3149e9d70`
+
+### Verified checks
+
+- GitHub Actions workflow `Quality`: success.
+- Node tests: **50 passed, 0 failed** (includes existing browse/discovery tests, script loader tests, frontend contracts, inline app and local asset syntax checks).
+- Python backend tests: **9 passed, 0 failed**.
+- `python -m compileall -q api syco23-resolver`: success.
+- `vercel.json` and `public/manifest.webmanifest` JSON validation: success.
+- Vercel preview deployment for the latest PR commit: **READY**.
+- Workflow no longer emits the Node.js 20 deprecation warning after upgrading checkout/setup-node/setup-python actions.
+
+### Changes delivered
+
+- Validate each stream redirect hop before contacting the target; reject malformed URLs, local/IP destinations, missing Location headers and excessive chains.
+- Normalize trailing-dot and common local DNS suffixes in hostname screening.
+- Remove the public hard-coded HMAC fallback; use `PROXY_SECRET` (preferred) or the TMDB key as a compatibility fallback, otherwise fail closed with HTTP 503.
+- Lazy-load pinned HLS.js 1.7.5 only for confirmed non-native HLS playback; keep MP4, native HLS and WebTorrent paths separate.
+- Keep Watchlist timing visible while open, clean up its timer on exit, and count one playback attempt per Play request.
+- Synchronize featured Watchlist labels on locale changes and hero reset.
+- Describe unified TMDB search as movies + series regardless of the active browse tab.
+- Place session metrics outside the result list's ARIA list semantics and restore the Featured area when leaving Watchlist.
+- Add a CI workflow for frontend tests, backend security tests, Python compilation and deployment-manifest validation.
+
+### Remaining limitations / operational follow-up
+
+- **DNS rebinding:** host validation rejects IP literals and common local-only names, but it does not resolve/pin DNS records. A hostname that resolves to a private address can still bypass hostname-only policy. Full DNS pinning needs a transport/resolver design that pins the checked address to the actual connection.
+- **Browser QA:** no connected Browser context was available. No rendered desktop/tablet/mobile screenshots, screen-reader checks, iOS/Android install run, or live stream playback tests are claimed. Preview READY confirms deployment build success, not visual or functional browser acceptance.
+- **Access control:** CORS remains permissive and the shared resolver access token remains optional for backward compatibility. Set `ACCESS_TOKEN` where unauthenticated resolver usage is not desired.
+- **Proxy signing:** configure a stable Vercel `PROXY_SECRET` (recommended) or retain `TMDB_API_KEY` as fallback. If both are missing, signed stream URLs intentionally return 503.
+- **Performance follow-up:** discovery rails still load concurrently on page entry; identical concurrent resolver misses are not coalesced; the main frontend remains a large inline document. These were identified but not changed because they need separate measurements and behavior-preserving refactors.
+- **Independent review:** Codex PR review was unavailable due service usage limits; manual review and CI are complete.
+
+**Merge/deploy state:** PR remains open; production `main` is unchanged. The PR branch has a successful preview build.
