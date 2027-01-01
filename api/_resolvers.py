@@ -1,5 +1,5 @@
 """
-SYCO23 — shared stream resolver logic.
+CINEWIRE — shared stream resolver logic.
 
 Both backends import this module:
 - api/index.py (Vercel function)
@@ -29,7 +29,7 @@ import httpx
 from bs4 import BeautifulSoup
 from cachetools import TTLCache
 
-log = logging.getLogger("syco23-resolver")
+log = logging.getLogger("cinewire-resolver")
 
 LOOKMOVIE_BASE = os.getenv("LOOKMOVIE_BASE", "https://www.lookmovie2.to").rstrip("/")
 LOOKMOVIE_API = os.getenv("LOOKMOVIE_API", "https://lmscript.xyz").rstrip("/")
