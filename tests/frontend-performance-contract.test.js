@@ -57,3 +57,15 @@ test('HLS.js is requested only after the selected stream is identified as HLS', 
   assert.ok(typeGate >= 0 && loader > typeGate, 'unknown stream types must be rejected before importing HLS.js');
   assert.match(attach.slice(0, loader), /streamType === 'hls'[\s\S]*?\.m3u8/);
 });
+
+test('leaving Watchlist stops its ticker and restores the featured area', () => {
+  const browseStart = html.indexOf('function openBrowseMode(');
+  const browseEnd = html.indexOf('\nfunction openWatchlist(', browseStart);
+  const watchStart = browseEnd;
+  const watchEnd = html.indexOf('\nfunction pluralNoun(', watchStart);
+  const browse = html.slice(browseStart, browseEnd);
+  const watch = html.slice(watchStart, watchEnd);
+  assert.match(browse, /if \(leaving\) \{\s*stopSessionStatsTicker\(\)/);
+  assert.match(watch, /if \(state\.view === 'watchlist'\) \{\s*stopSessionStatsTicker\(\)/);
+  assert.match(watch, /state\.view = 'popular';\s*el\('hero'\)\.hidden = false;/);
+});
