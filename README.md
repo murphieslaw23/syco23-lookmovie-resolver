@@ -191,3 +191,22 @@ not set (the local resolver default), the resolver stays open.
   Production) and redeploy. `/api/health` shows `"proxy": true` when it is set.
 - One proxy is used for the LookMovie API and for the stream CDN. The exit IP
   must stay the same for a whole playback.
+
+
+## Progressive Web App
+
+CINEWIRE ships as an installable Progressive Web App (PWA):
+
+- `public/manifest.webmanifest` declares the app name, standalone display,
+  launch URL, theme colors and app icon.
+- `public/assets/cinewire-pwa-icon.svg` is the square install / home-screen
+  icon with a dark background and a centered mark.
+- `public/sw.js` precaches the app shell, refreshes navigations from the
+  network and serves the cached shell when offline.
+- TMDB, resolver, token and stream endpoints are deliberately network-only;
+  the service worker never stores API or media responses.
+- Chromium-based browsers expose an **Install app** action when their install
+  criteria are met. On iOS, use Safari's Share menu → **Add to Home Screen**.
+
+The first visit must be online so the app shell can be installed and cached.
+Discovery, search, metadata and playback still require a network connection.
