@@ -1,0 +1,29 @@
+{
+  "id": "/",
+  "name": "CINEWIRE — Movies & Series",
+  "short_name": "CINEWIRE",
+  "description": "Discover movies and series. Search, save and watch.",
+  "lang": "en",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#0b0c0f",
+  "theme_color": "#0b0c0f",
+  "categories": ["entertainment", "movies", "video"],
+  "icons": [
+    {
+      "src": "/assets/cinewire-pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/cinewire-pwa-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
