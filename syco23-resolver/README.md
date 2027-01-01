@@ -114,8 +114,17 @@ A successful answer looks like this:
 ## Torrent, Skonflix, s.to, WatchLuna, Koddo and StreamXTV
 
 Pick the source in the top bar of the page. The choice is saved in the
-browser. A chosen source overrides stream quality. Plain peer-to-peer
-torrents still go last, because public WebTorrent swarms are unreliable.
+browser. When the choice is not Auto, the page resolves only the chosen source
+first, with an 8-second timeout so a stalled source does not hang playback.
+If that resolve returns no playable streams, fails or times out, the page runs
+one parallel resolve of the rest of the live language ladder. The chosen
+source's streams are the first fallback: the rest of the ladder is resolved
+once more only after all of its streams fail to play. A source that returns no
+streams for a title stays dropped for the current play attempt, including its
+fallback. The next play starts a new session and tries the sources again. This
+memory is kept in the page only and is never saved. Plain peer-to-peer torrents
+always sort last, even for a preferred torrent source, so a cached debrid link
+plays before a slow magnet. Auto uses the language order with the same sort.
 The page passes `lang=en|de` from the EN / GER toggle to all resolvers.
 The resolvers use it for their TMDB lookups (`en-US` / `de-DE`) and for
 the s.to audio choice. Cache entries are per language.

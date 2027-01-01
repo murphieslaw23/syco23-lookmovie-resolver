@@ -822,7 +822,7 @@
     <span>CINEWIRE<small>DISCOVER · CONNECT · WATCH</small></span>
   </a>
   <div class="header-actions">
-    <label class="source-pref" title="Preferred stream source. A chosen source overrides quality. Auto uses the best available order." data-i18n-title="sourcePrefTitle">
+    <label class="source-pref" title="Preferred stream source. A chosen source resolves first and alone, and overrides quality. Plain P2P torrents always go last. Auto uses the best available order." data-i18n-title="sourcePrefTitle">
       <span class="sr-only" data-i18n="source">Source</span>
       <select id="sourcePrefSelect" class="select select-sm" aria-label="Choose stream source" data-i18n-aria="sourceAria"></select>
     </label>
@@ -1010,7 +1010,7 @@
         <option value="streamxtv">StreamXTV</option>
       </select>
     </label>
-    <p class="settings-note" data-i18n="settingResolverNote">Automatic uses the best source for your language. A chosen source is ranked first; other sources stay as fallback.</p>
+    <p class="settings-note" data-i18n="settingResolverNote">Automatic uses the best source for your language. A chosen source resolves first and alone; if it has no stream, the page tries the other sources. Plain P2P torrents always go last.</p>
     <label class="setting-row"><span data-i18n="settingPreferredQuality">Preferred quality</span>
       <select id="settingQuality" class="select">
         <option value="auto" data-i18n="qualityAuto">Automatic (best available)</option>
@@ -1109,7 +1109,7 @@ const STRINGS = {
   modeAria: ['Choose movies or series', 'Filme oder Serien wählen'],
   sourceAria: ['Choose stream source', 'Stream-Quelle wählen'],
   sourceAuto: ['Auto (recommended)', 'Auto (empfohlen)'],
-  sourcePrefTitle: ['Preferred stream source. A chosen source overrides quality. Auto uses the best available order.', 'Bevorzugte Stream-Quelle. Eine gewählte Quelle überschreibt die Qualität. Auto nutzt die beste verfügbare Reihenfolge.'],
+  sourcePrefTitle: ['Preferred stream source. A chosen source resolves first and alone, and overrides quality. Plain P2P torrents always go last. Auto uses the best available order.', 'Bevorzugte Stream-Quelle. Eine gewählte Quelle wird zuerst und allein aufgelöst und überschreibt die Qualität. Reine P2P-Torrents kommen immer zuletzt. Auto nutzt die beste verfügbare Reihenfolge.'],
   streamxtvTitle: ['StreamXTV — English source with movies and series', 'StreamXTV — englische Quelle für Filme und Serien'],
   langAria: ['Language', 'Sprache'],
   langSwitchTo: ['Switch language to {lang}', 'Sprache auf {lang} umschalten'],
@@ -1240,7 +1240,7 @@ const STRINGS = {
   close: ['Close', 'Schließen'],
   settingLanguage: ['Language', 'Sprache'],
   settingResolver: ['Source', 'Quelle'],
-  settingResolverNote: ['Automatic uses the best source for your language. A chosen source is ranked first; other sources stay as fallback.', 'Automatisch nutzt die beste Quelle für deine Sprache. Eine gewählte Quelle steht vorn; andere Quellen bleiben als Ausweichoption.'],
+  settingResolverNote: ['Automatic uses the best source for your language. A chosen source resolves first and alone; if it has no stream, the page tries the other sources. Plain P2P torrents always go last.', 'Automatisch nutzt die beste Quelle für deine Sprache. Eine gewählte Quelle wird zuerst und allein aufgelöst; wenn sie keinen Stream hat, versucht die Seite die anderen Quellen. Reine P2P-Torrents kommen immer zuletzt.'],
   resolverAuto: ['Automatic', 'Automatisch'],
   settingPreferredQuality: ['Preferred quality', 'Bevorzugte Qualität'],
   settingMaxQuality: ['Maximum quality', 'Maximale Qualität'],
@@ -1289,6 +1289,7 @@ const state = {
   autoplayNext: false, subtitles: [], subtitleChoice: '', subtitleBase: '',
   authRequired: false, token: '', playedSource: 'lookmovie', lang: 'en', watchlist: [],
   sourcePreference: 'auto', torrentReliable: false,
+  emptySourcesByTitle: new Map(),
   streamCandidates: [], activeStreamIndex: -1, failedStreamIndexes: new Set(), streamContext: null,
   streamSession: 0, fallbackInProgress: false, hlsRecoveryCount: 0, preloadVideo: null, preloadHls: null,
   preparedCandidateIndex: -1, pendingSeek: 0, resumeContext: null, lastResumeSave: 0, resuming: false,
@@ -3078,8 +3079,10 @@ function rankStreamCandidates(candidates) {
     return score < preferredQuality ? 1000 + (preferredQuality - score) : 5000 + (score - preferredQuality);
   };
   pool.sort((a, b) => {
-    // Plain P2P magnets always stay behind direct and cached debrid streams,
-    // even when the user prefers a torrent source.
+    // Plain P2P magnets always sort last, behind direct and cached debrid
+    // streams, even when the user prefers a torrent source. A cached debrid
+    // link from the torrent source has type hls/mp4; a plain magnet has type
+    // torrent, so a preferred torrent source plays the cached link first.
     const p2pA = String(a.stream.type || '').toLowerCase() === 'torrent' ? 1 : 0;
     const p2pB = String(b.stream.type || '').toLowerCase() === 'torrent' ? 1 : 0;
     if (p2pA !== p2pB) return p2pA - p2pB;
@@ -3105,6 +3108,57 @@ function rankStreamCandidates(candidates) {
   });
   return pool;
 }
+// Source order for the current language and media type.
+function sourceOrderFor(lang, tv) {
+  const list = lang === 'de'
+    ? ['torrent', 'sto', 'koddo', 'lookmovie', 'skonflix', 'watchluna', 'streamxtv']
+    : ['torrent', 'lookmovie', 'skonflix', 'streamxtv', 'watchluna', 'koddo'];
+  return tv ? list.slice() : list.filter((source) => source !== 'sto');
+}
+
+function titleSourceKey(m, tv) {
+  return (tv ? 'tv' : 'movie') + ':' + String(m.id);
+}
+
+// Empty sources are remembered per title for the current play session only
+// (in memory, never stored). playStream() clears this map when a new play
+// starts, so a weak source does not come back during the same play or fallback.
+function emptySourcesFor(key) {
+  let set = state.emptySourcesByTitle.get(key);
+  if (!set) {
+    set = new Set();
+    state.emptySourcesByTitle.set(key, set);
+  }
+  return set;
+}
+
+// A chosen source resolves alone first. Abort it after this short wait so a
+// stalled source falls back to the rest of the ladder instead of hanging play.
+const PREFERRED_RESOLVE_TIMEOUT_MS = 8000;
+
+async function queryResolverSource(base, qs, source, sourceIndex, titleKey, timeoutMs = 0, detailSink = null) {
+  const controller = timeoutMs > 0 && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(base + '/resolve/' + source + '?' + qs, controller ? { signal: controller.signal } : undefined);
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) throw Object.assign(new Error(t('tokenRejected')), { auth: true });
+    const urls = res.ok && data.status === 'success' && Array.isArray(data.playable_urls) ? data.playable_urls : [];
+    if (!urls.length) {
+      if (detailSink && data && data.detail) detailSink.detail = String(data.detail);
+      if (titleKey) emptySourcesFor(titleKey).add(source);
+      return [];
+    }
+    return urls.map((stream) => ({ stream, source, sourceIndex, data }));
+  } catch (error) {
+    if (error && error.auth) throw error;
+    if (titleKey) emptySourcesFor(titleKey).add(source);
+    return [];
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 function applyPendingSeek(video, session) {
   if (session !== state.streamSession || !(state.pendingSeek > 0)) return;
   if (video.readyState < 1) return;
@@ -3122,6 +3176,9 @@ function applyPendingSeek(video, session) {
 async function playStream(startAt = null) {
   const m = state.current;
   if (!m) return false;
+  // A new play starts a new session. Clear the dead-source memory so a source
+  // dropped in an earlier play is tried again. This stays in memory only.
+  state.emptySourcesByTitle.clear();
   const playSession = state.streamSession;
   const tv = state.currentType === 'tv';
   const mediaType = tv ? 'tv' : 'movie';
@@ -3150,36 +3207,49 @@ async function playStream(startAt = null) {
     }
     if (state.token) qs.set('token', state.token);
 
-    // Language-compatible provider order. A chosen source preference is ranked
-    // first; "auto" keeps the language order. Direct streams and cached debrid
-    // links play before plain P2P magnets because public WebTorrent swarms
-    // rarely have fast WebRTC peers.
-    const autoPreferred = state.lang === 'de'
-      ? ['torrent', 'sto', 'koddo', 'lookmovie', 'skonflix', 'watchluna', 'streamxtv']
-      : ['torrent', 'lookmovie', 'skonflix', 'streamxtv', 'watchluna', 'koddo'];
+    // Resolve rule: with a non-auto preference, query the chosen source alone
+    // first, with a short timeout so a stalled source does not hang playback.
+    // Only when that resolve returns no playable URLs (a fast failure or the
+    // timeout) does the page run one parallel resolve of the rest of the live
+    // ladder. Direct streams and cached debrid links rank before plain P2P
+    // magnets because public WebTorrent swarms rarely have fast WebRTC peers.
+    const order = sourceOrderFor(state.lang, tv);
+    const titleKey = titleSourceKey(m, tv);
+    const empty = emptySourcesFor(titleKey);
     const preference = state.sourcePreference && state.sourcePreference !== 'auto'
       ? state.sourcePreference : '';
-    const preferred = autoPreferred.slice();
-    const sources = tv ? preferred : preferred.filter((source) => source !== 'sto');
-    let sourceDetail = '';
-    const resolved = await Promise.all(sources.map(async (source, sourceIndex) => {
-      try {
-        const res = await fetch(base + '/resolve/' + source + '?' + qs.toString());
-        const data = await res.json().catch(() => ({}));
-        if (res.status === 401) throw Object.assign(new Error(t('tokenRejected')), { auth: true });
-        if (!res.ok || data.status !== 'success' || !Array.isArray(data.playable_urls)) {
-          if (preference && data && data.detail) sourceDetail = String(data.detail);
-          return [];
-        }
-        return data.playable_urls.map((stream) => ({ stream, source, sourceIndex, data }));
-      } catch (error) {
-        if (error && error.auth) throw error;
-        return [];
+    const sourceIndexFor = (source) => {
+      const index = order.indexOf(source);
+      return index >= 0 ? index : order.length;
+    };
+    const queryList = (sources) => Promise.all(sources.map(
+      (source) => queryResolverSource(base, qs.toString(), source, sourceIndexFor(source), titleKey)
+    )).then((lists) => lists.flat());
+    // The fallback ladder holds only live sources and never the chosen source,
+    // because that source is always resolved alone first and dropped when
+    // empty. The whole ladder is resolved once, in parallel.
+    const ladder = order.filter((source) => source !== preference && !empty.has(source));
+    const sourceDetail = { detail: '' };
+    let ladderLoaded = true;
+    let candidates;
+    if (preference && !empty.has(preference)) {
+      candidates = await queryResolverSource(base, qs.toString(), preference, sourceIndexFor(preference), titleKey, PREFERRED_RESOLVE_TIMEOUT_MS, sourceDetail);
+      if (playSession !== state.streamSession) return false;
+      if (candidates.length) {
+        // Use the chosen source's streams as the first fallback set. The full
+        // ladder is resolved once only after all of its streams fail.
+        ladderLoaded = false;
+      } else {
+        // The chosen source failed fast and is dropped for this title. Run
+        // one parallel resolve of the rest of the live ladder.
+        candidates = await queryList(ladder);
+        if (playSession !== state.streamSession) return false;
       }
-    }));
-    const candidates = resolved.flat();
-    if (playSession !== state.streamSession) return false;
-    if (!candidates.length) throw new Error((preference && sourceDetail) || t('resolverNoUrls'));
+    } else {
+      candidates = await queryList(ladder);
+      if (playSession !== state.streamSession) return false;
+    }
+    if (!candidates.length) throw new Error((preference && sourceDetail.detail) || t('resolverNoUrls'));
     // Keep the full ordered ladder: the first item fits the source and quality
     // settings, and the next entries are retained as upgrade/fallback candidates.
     state.streamCandidates = rankStreamCandidates(candidates);
@@ -3195,7 +3265,10 @@ async function playStream(startAt = null) {
       title: epName || data.episode_title || '',
     } : null;
     recordHistory(m, mediaType);
-    state.streamContext = { movie: m, base, episodeInfo, subtitles: data.subtitles || [] };
+    state.streamContext = {
+      movie: m, base, episodeInfo, subtitles: data.subtitles || [],
+      qs: qs.toString(), titleKey, preference, order, ladder, ladderLoaded,
+    };
     state.resolving = false;
     attachStream(m, best, base, episodeInfo, data.subtitles || [], 0);
     return true;
@@ -3544,7 +3617,7 @@ function prepareNextStreamCandidate() {
   } else { video.src = src; video.load(); }
 }
 
-function handleStreamFailure(session, detail) {
+async function handleStreamFailure(session, detail) {
   if (session !== state.streamSession || state.fallbackInProgress) return;
   state.fallbackInProgress = true;
   stopTorrentPlayback();
@@ -3555,13 +3628,44 @@ function handleStreamFailure(session, detail) {
   const wasTorrent = isTorrentStream(failed && failed.stream);
   let nextIndex = wasTorrent ? nextCandidateIndex(failedIndex, state.failedStreamIndexes, true) : -1;
   if (nextIndex < 0) nextIndex = nextCandidateIndex(failedIndex, state.failedStreamIndexes, false);
+  const context = state.streamContext;
+  if (nextIndex < 0 && context && !context.ladderLoaded) {
+    // The chosen source was resolved alone and all of its streams failed.
+    // Resolve the rest of the live ladder once as the last fallback.
+    context.ladderLoaded = true;
+    const dead = emptySourcesFor(context.titleKey);
+    const remaining = (context.ladder || []).filter((source) => !dead.has(source));
+    try {
+      const sourceIndexFor = (source) => {
+        const index = (context.order || []).indexOf(source);
+        return index >= 0 ? index : (context.order || []).length;
+      };
+      const extra = (await Promise.all(remaining.map(
+        (source) => queryResolverSource(context.base, context.qs, source, sourceIndexFor(source), context.titleKey)
+      ))).flat();
+      if (session !== state.streamSession) { state.fallbackInProgress = false; return; }
+      if (extra.length) {
+        const ranked = rankStreamCandidates(extra);
+        if (ranked.length) {
+          nextIndex = state.streamCandidates.length;
+          state.streamCandidates = state.streamCandidates.concat(ranked);
+        }
+      }
+    } catch (error) {
+      if (error && error.auth) {
+        state.fallbackInProgress = false;
+        forgetToken(t('tokenRejected'));
+        setPlayIdle();
+        return;
+      }
+    }
+  }
   if (nextIndex < 0) {
     state.fallbackInProgress = false;
     const video = el('videoPlayer'); video.onerror = null; video.pause();
     if (state.hls) { state.hls.destroy(); state.hls = null; }
     toast(t('fallbackExhausted'), 'err'); setPlayIdle(); return;
   }
-  const context = state.streamContext;
   if (!context) { state.fallbackInProgress = false; toast(t('streamError', { detail: detail || 'unknown' }), 'err'); setPlayIdle(); return; }
   saveWatchProgress(true);
   const currentTime = Number(el('videoPlayer').currentTime) || 0;

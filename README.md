@@ -120,10 +120,18 @@ count, is not cached, so the next visit retries it.
 ## Sources
 
 Pick the source in the top bar of the page, or in **Settings** on smaller
-screens. The choice is saved in the browser. A chosen source overrides stream
-quality: its streams are ranked first, and other sources stay as fallback.
-Plain peer-to-peer torrents still go last, because public WebTorrent swarms are
-unreliable.
+screens. The choice is saved in the browser. When the choice is not Auto, the
+page resolves only the chosen source first, with an 8-second timeout so a
+stalled source does not hang playback. If that resolve returns no playable
+streams, fails or times out, the page runs one parallel resolve of the rest of
+the live language ladder. The chosen source's streams are the first fallback:
+the rest of the ladder is resolved once more only after all of its streams fail
+to play. A source that returns no streams for a title stays dropped for the
+current play attempt, including its fallback. The next play starts a new
+session and tries the sources again. This memory is kept in the page only and
+is never saved. Plain peer-to-peer torrents always sort last, even for a
+preferred torrent source, so a cached debrid link plays before a slow magnet.
+Auto uses the language order with the same sort.
 
 - **LookMovie** (default) — `GET /resolve/lookmovie?tmdb_id=…&title=…&year=…&type=movie|tv&season=…&episode=…&lang=en|de`.
   See the sections above and `syco23-resolver/README.md`. In German mode the
