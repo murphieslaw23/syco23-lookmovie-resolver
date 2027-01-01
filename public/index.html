@@ -478,6 +478,7 @@
     .explore-head { gap: .5rem; margin-bottom: 2rem; }
     .explore-lanes { gap: 2.75rem; }
     .explore-lane-head { margin-bottom: 1rem; align-items: center; }
+    .explore-lane-controls { display: none; }
     .lane-arrow { width: 2.25rem; height: 2.25rem; }
     .entity-track { gap: 1rem; margin-inline: -1rem; padding: .35rem 1rem 1.1rem; }
     .entity-card { flex-basis: min(78vw, 17rem); min-height: 11.25rem; border-radius: 16px; }
@@ -695,7 +696,7 @@
   .setting-row .select { max-width: none; width: 100%; min-height: 2.5rem; }
   .settings-note { color: var(--muted); font-size: 12px; line-height: 1.5; margin-top: -6px; }
   .settings-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 8px; }
-  @media (max-width: 520px) { .settings-actions { flex-direction: column-reverse; } .settings-actions .btn { width: 100%; } }
+  @media (max-width: 520px) { .settings-actions { flex-direction: column-reverse; } .settings-actions .btn { width: 100%; } .settings-gate { padding: 12px; } .settings-card { padding: 18px; gap: 14px; } }
 
   @media (max-width: 720px) {
     .hero-inner {
@@ -716,8 +717,8 @@
   @media (max-width: 520px) {
     .hero-inner { grid-template-columns: 1fr; align-items: start; }
     .hero-poster { width: 150px; }
-    header { padding: 0.5rem 0.75rem; min-height: 3.25rem; gap: 0.5rem; }
-    .brand { gap: 0.5rem; font-size: 0.9375rem; letter-spacing: 0.08em; }
+    header { padding: 0.4rem 0.6rem; min-height: 3rem; gap: 0.4rem; }
+    .brand { gap: 0.4rem; font-size: 0.875rem; letter-spacing: 0.06em; }
     .brand-mark { width: 30px; height: 30px; }
     .header-actions { gap: 0.25rem; }
     .icon-btn { width: 2.25rem; height: 2.25rem; border-radius: 9px; }
@@ -1615,13 +1616,35 @@ async function api(path, langOverride) {
   const sep = path.includes('?') ? '&' : '?';
   let url = TMDB + path + sep + 'language=' + encodeURIComponent(lang === 'de' ? 'de-DE' : 'en-US');
   url += TMDB_KEY ? '&' + TMDB_KEY.replace(/&$/, '') : '&lang=' + encodeURIComponent(lang);
-  const res = await fetch(url);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  let res;
+  try {
+    res = await fetch(url, { signal: controller.signal });
+  } catch (error) {
+    clearTimeout(timer);
+    if (error && error.name === 'AbortError') {
+      throw new Error(t('tmdbFailed', { status: 'timeout' }));
+    }
+    throw error;
+  }
   if (!res.ok) {
     let detail = '';
     try { detail = (await res.json()).detail || ''; } catch (e) {}
+    clearTimeout(timer);
     throw new Error(detail || t('tmdbFailed', { status: res.status }));
   }
-  return res.json();
+  try {
+    const data = await res.json();
+    clearTimeout(timer);
+    return data;
+  } catch (error) {
+    clearTimeout(timer);
+    if (error && error.name === 'AbortError') {
+      throw new Error(t('tmdbFailed', { status: 'timeout' }));
+    }
+    throw error;
+  }
 }
 
 const titleOf = (m) => m.title || m.name || t('unknownTitle');
@@ -2084,17 +2107,10 @@ function renderWatchlist() {
 function openBrowseMode(mode) {
   const leaving = state.view !== 'popular';
   if (leaving) {
+    stopPlayerForNavigation();
     state.view = 'popular';
     state.query = '';
     state.collection = null;
-    state.current = null;
-    state.pickerShowId = null;
-    state.seasons = [];
-    state.episodes = [];
-    state.season = 1;
-    state.episode = 1;
-    state.playing = null;
-    stopPlayback();
     loadToken++;
     exploreToken++;
     state.loading = false;
@@ -2551,6 +2567,7 @@ function openExplore() {
 }
 
 function openCollection(collection) {
+  stopPlayerForNavigation();
   state.collection = { ...collection };
   state.query = '';
   searchInput.value = '';
@@ -2982,6 +2999,7 @@ function stopPlayback() {
   state.resumeContext = null;
   state.pendingSeek = 0;
   state.resolving = false;
+  state.playing = null;
   clearStreamPreloader();
   video.onerror = null;
   video.pause();
@@ -3009,6 +3027,11 @@ function hidePlayer() {
 
 function stopPlayerForNavigation() {
   stopPlayback();
+  btnNextEp.classList.add('hidden');
+  btnNextEp.disabled = true;
+  autoplayWrap.classList.add('hidden');
+  subtitleWrap.classList.add('hidden');
+  el('playerCard').classList.add('hidden');
   state.current = null;
   state.pickerShowId = null;
   state.seasons = [];
@@ -3823,6 +3846,7 @@ function runSearch(e) {
     searchInput.focus();
     return;
   }
+  stopPlayerForNavigation();
   state.query = q;
   sessionStats.searches += 1;
   persistSessionStats();
@@ -3833,6 +3857,7 @@ function runSearch(e) {
 }
 
 function clearBrowse() {
+  stopPlayerForNavigation();
   state.query = '';
   state.collection = null;
   state.view = 'popular';
