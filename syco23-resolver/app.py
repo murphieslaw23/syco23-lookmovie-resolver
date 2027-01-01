@@ -65,7 +65,7 @@ from _resolvers import (  # noqa: E402
 )
 
 BUILD_ID = os.getenv("BUILD_ID", "3.11.0")
-app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
+app = FastAPI(title="CINEWIRE Stream Resolver", version=BUILD_ID)
 
 # The frontend lives in ../public in the repo. Override with PAGE_DIR.
 _default_page = Path(__file__).resolve().parent.parent / "public"
