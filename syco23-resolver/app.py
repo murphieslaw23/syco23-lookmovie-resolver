@@ -287,8 +287,15 @@ async def stream_proxy(
     """Fetch a playlist or video part for the browser, with the right headers."""
     proxy_token = _require_token(request, token)
     target = url.strip()
-    parsed = urlparse(target)
-    host = (parsed.hostname or "").lower()
+    try:
+        parsed = urlparse(target)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        _ = parsed.port
+    except ValueError:
+        raise HTTPException(
+            status_code=403,
+            detail="The resolver does not know this stream link. Press Play again to get a new one.",
+        )
     if parsed.scheme not in ("http", "https") or host not in PROXY_HOSTS:
         raise HTTPException(
             status_code=403,
