@@ -257,15 +257,28 @@ async def _lm_get(
 
 
 def _public_host(host: str) -> bool:
-    """Refuse IP addresses and local names, so the proxy cannot reach local hosts."""
-    if not host or "." not in host:
+    """Reject IP literals and common local-only DNS suffixes.
+
+    This is hostname policy, not DNS pinning: public-looking names are not
+    resolved here, so deployments should treat DNS rebinding as a residual risk.
+    """
+    low = (host or "").strip().lower().rstrip(".")
+    if not low or "." not in low:
         return False
     try:
-        ipaddress.ip_address(host)
+        ipaddress.ip_address(low)
         return False
     except ValueError:
-        low = host.lower()
-        return low != "localhost" and not low.endswith((".local", ".localhost", ".internal"))
+        blocked_suffixes = (
+            ".local",
+            ".localhost",
+            ".internal",
+            ".localdomain",
+            ".home.arpa",
+            ".lan",
+            ".intranet",
+        )
+        return low != "localhost" and not low.endswith(blocked_suffixes)
 
 
 def _attach_proxy_urls(
