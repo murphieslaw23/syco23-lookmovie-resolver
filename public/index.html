@@ -2,11 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b0c0f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CINEWIRE">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="/assets/cinewire-pwa-icon.svg">
+<link rel="apple-touch-icon" href="/assets/cinewire-pwa-icon.svg">
 <title>CINEWIRE — Movies &amp; Series</title>
 <meta name="description" content="Discover movies and series with CINEWIRE. Search by title or genre, explore title details, and access available streams.">
-<link rel="icon" type="image/svg+xml" href="/assets/cinewire-mark.svg">
-<link rel="apple-touch-icon" href="/assets/cinewire-app-icon.svg">
 <style>
   :root {
     --bg: #0b0c0f;
@@ -95,6 +101,8 @@
   .btn-primary:hover:not(:disabled) { background: #d09b6d; border-color: transparent; }
   .btn-ghost { background: transparent; }
   .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .pwa-install[hidden] { display: none !important; }
+  .pwa-install { min-height: 2.5rem; }
   .switch {
     display: inline-flex;
     background: var(--panel-2);
@@ -717,6 +725,7 @@
     </div>
     <button id="btnPick" class="btn btn-primary">Pick a random movie</button>
     <button id="btnWatchlist" class="btn btn-ghost watchlist-nav" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span data-i18n="watchlist">Watchlist</span><span id="watchlistCount" class="watchlist-count">0</span></button>
+    <button id="pwaInstallBtn" class="btn btn-primary pwa-install" type="button" hidden>Install app</button>
     <button id="btnTop" class="btn btn-ghost" type="button" title="Back to the top" aria-label="Back to the top" data-i18n-title="topTitle" data-i18n-aria="topTitle">↑</button>
   </div>
 </header>
@@ -2468,6 +2477,34 @@ if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
     loadPage(1);
   });
 }
+
+// Progressive Web App: cache the application shell, never resolver/API traffic.
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => {
+      console.warn('CINEWIRE service worker registration failed:', error);
+    });
+  });
+}
+
+let deferredInstallPrompt = null;
+const pwaInstallBtn = document.getElementById('pwaInstallBtn');
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  pwaInstallBtn.hidden = false;
+});
+pwaInstallBtn.addEventListener('click', async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  await deferredInstallPrompt.userChoice;
+  deferredInstallPrompt = null;
+  pwaInstallBtn.hidden = true;
+});
+window.addEventListener('appinstalled', () => {
+  deferredInstallPrompt = null;
+  pwaInstallBtn.hidden = true;
+});
 </script>
 </body>
 </html>
