@@ -65,8 +65,8 @@ test('leaving Watchlist stops its ticker and restores the featured area', () => 
   const watchEnd = html.indexOf('\nfunction pluralNoun(', watchStart);
   const browse = html.slice(browseStart, browseEnd);
   const watch = html.slice(watchStart, watchEnd);
-  assert.match(browse, /if \(leaving\) \{\s*stopSessionStatsTicker\(\)/);
-  assert.match(watch, /if \(state\.view === 'watchlist'\) \{\s*stopSessionStatsTicker\(\)/);
+  assert.match(browse, /state\.view = 'popular';[\s\S]{0,80}stopSessionStatsTicker\(\)/);
+  assert.match(watch, /state\.view = 'popular';\s*stopSessionStatsTicker\(\)/);
   assert.match(watch, /state\.view = 'popular';\s*el\('hero'\)\.hidden = false;/);
 });
 
