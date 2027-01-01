@@ -413,6 +413,12 @@
   .card-save[aria-pressed="true"] { color: #f3e5d2; background: #a94e25; border-color: #c9823c; }
   .card-save .ui-icon { width: 18px; height: 18px; }
   .watchlist-nav { display: inline-flex; align-items: center; gap: 7px; }
+  .session-stats { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; }
+  .session-stat { min-width: 0; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); display: flex; flex-direction: column; gap: 5px; }
+  .session-stat strong { color: var(--accent); font-size: clamp(18px, 3vw, 25px); font-weight: 700; }
+  .session-stat span { color: var(--muted); font-size: 11px; line-height: 1.35; }
+  @media (max-width: 560px) { .session-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .session-stat { padding: 11px; } }
+
   .watchlist-count { min-width: 18px; padding: 1px 5px; border-radius: 10px; background: rgba(193,139,90,.18); color: var(--accent); font-size: 11px; text-align: center; }
   .card {
     text-align: left;
@@ -1030,6 +1036,39 @@ state.autoplayNext = readPreference('autoplay-next') === '1';
 state.token = readPreference('access-token') || '';
 state.lang = readPreference('lang') === 'de' ? 'de' : 'en';
 try { state.watchlist = JSON.parse(readPreference('watchlist') || '[]'); if (!Array.isArray(state.watchlist)) state.watchlist = []; } catch (e) { state.watchlist = []; }
+const sessionStats = (() => {
+  const defaults = { startedAt: Date.now(), searches: 0, streamStarts: 0, watchlistAdds: 0 };
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(storageKey('session-stats')) || 'null');
+    return saved && typeof saved === 'object'
+      ? { ...defaults, ...saved, startedAt: Number(saved.startedAt) || defaults.startedAt }
+      : defaults;
+  } catch (e) { return defaults; }
+})();
+function persistSessionStats() {
+  try { sessionStorage.setItem(storageKey('session-stats'), JSON.stringify(sessionStats)); } catch (e) {}
+}
+function renderSessionStats() {
+  const elapsed = Math.max(0, Math.floor((Date.now() - sessionStats.startedAt) / 60000));
+  const duration = elapsed < 60 ? elapsed + ' min' : Math.floor(elapsed / 60) + ' h ' + (elapsed % 60) + ' min';
+  const labels = state.lang === 'de'
+    ? [['Sitzungsdauer', duration], ['Suchanfragen', sessionStats.searches], ['Streams gestartet', sessionStats.streamStarts], ['Merkliste hinzugefügt', sessionStats.watchlistAdds]]
+    : [['Session time', duration], ['Searches', sessionStats.searches], ['Streams started', sessionStats.streamStarts], ['Watchlist additions', sessionStats.watchlistAdds]];
+  const panel = document.createElement('section');
+  panel.className = 'session-stats';
+  panel.setAttribute('aria-label', state.lang === 'de' ? 'Browser-Sitzungsstatistik' : 'Browser session statistics');
+  labels.forEach(([label, value]) => {
+    const item = document.createElement('div');
+    item.className = 'session-stat';
+    const number = document.createElement('strong');
+    number.textContent = String(value);
+    const caption = document.createElement('span');
+    caption.textContent = label;
+    item.append(number, caption);
+    panel.appendChild(item);
+  });
+  return panel;
+}
 let loadToken = 0;
 
 const el = (id) => document.getElementById(id);
@@ -1191,7 +1230,8 @@ function skeletons(n) {
 
 function addCards(movies, target = gridEl) {
   const frag = document.createDocumentFragment();
-  for (const m of movies) {
+  for (const raw of movies) {
+    const m = raw.media_type ? raw : { ...raw, media_type: state.mode };
     const itemTitle = titleOf(m);
     const saveKey = watchlistKey(m);
     const saved = state.watchlist.some((item) => watchlistKey(item) === saveKey);
@@ -1231,7 +1271,11 @@ function addCards(movies, target = gridEl) {
 
     const sub = document.createElement('div');
     sub.className = 'card-year';
-    sub.textContent = year(m);
+    sub.textContent = m.media_type === 'tv'
+      ? (state.lang === 'de' ? 'Serie · ' : 'Series · ') + year(m)
+      : m.media_type === 'movie'
+        ? (state.lang === 'de' ? 'Film · ' : 'Movie · ') + year(m)
+        : year(m);
 
     card.append(box, title, sub);
     card.addEventListener('click', () => selectItem(m, true));
@@ -1282,6 +1326,8 @@ function toggleWatchlist(item) {
       release_date: item.release_date || '', first_air_date: item.first_air_date || '',
       genre_ids: Array.isArray(item.genre_ids) ? item.genre_ids : [] };
     state.watchlist.unshift(saved);
+    sessionStats.watchlistAdds += 1;
+    persistSessionStats();
     toast(t('watchlistAdded'), 'ok');
   }
   persistWatchlist();
@@ -1307,10 +1353,13 @@ function updateCardSaveLabels() {
 }
 function renderWatchlist() {
   state.view = 'watchlist';
-  const items = state.watchlist.filter(x => (x.media_type || 'movie') === state.mode);
-  setGridTitle(t(state.mode === 'tv' ? 'watchlistSeriesTitle' : 'watchlistMovieTitle'));
+  el('hero').hidden = true;
+  setDiscoveryVisibility(false);
+  const items = state.watchlist.slice();
+  setGridTitle(state.lang === 'de' ? 'Deine Merkliste' : 'Your watchlist');
   el('gridCount').textContent = t('watchlistSavedCount', { count: items.length });
   gridEl.innerHTML = '';
+  gridEl.appendChild(renderSessionStats());
   if (!items.length) {
     const empty = document.createElement('p');
     empty.className = 'empty-msg';
@@ -1399,7 +1448,7 @@ function updateMoreButton() {
 function listPath(page, mode, view, query, genreId) {
   const kind = mode === 'tv' ? 'tv' : 'movie';
   if (view === 'search') {
-    return '/search/' + kind + '?query=' + encodeURIComponent(query) + '&page=' + page + '&include_adult=false';
+    return '/search/multi?query=' + encodeURIComponent(query) + '&page=' + page + '&include_adult=false';
   }
   if (view === 'genre') {
     return '/discover/' + kind + '?with_genres=' + encodeURIComponent(String(genreId)) + '&page=' + page + '&sort_by=popularity.desc';
@@ -1530,7 +1579,9 @@ async function loadPage(page) {
   try {
     const data = await api(listPath(page, mode, view, query, genreId));
     if (token !== loadToken) return;
-    const list = data.results || [];
+    const list = view === 'search'
+      ? (data.results || []).filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+      : (data.results || []).map((item) => item.media_type ? item : { ...item, media_type: mode });
     if (first) gridEl.innerHTML = '';
     addCards(list);
     state.movies = state.movies.concat(list);
@@ -1784,7 +1835,21 @@ function populateSeasonPicker(m) {
 }
 
 async function selectItem(listItem, scroll) {
-  const mode = state.mode;
+  el('hero').hidden = false;
+  const mode = listItem.media_type === 'tv' || listItem.media_type === 'movie' ? listItem.media_type : state.mode;
+  if (state.mode !== mode) {
+    state.mode = mode;
+    const tv = mode === 'tv';
+    tabMovie.classList.toggle('active', !tv);
+    tabTv.classList.toggle('active', tv);
+    tabMovie.setAttribute('aria-pressed', String(!tv));
+    tabTv.setAttribute('aria-pressed', String(tv));
+    btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
+    el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
+    updateBrowseControls();
+    renderGenreChips();
+    updateWatchlistControl();
+  }
   setHero(listItem);
   if (scroll) {
     hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1793,10 +1858,10 @@ async function selectItem(listItem, scroll) {
   try {
     const path = (mode === 'tv' ? '/tv/' : '/movie/') + listItem.id + '?append_to_response=keywords';
     const detail = await api(path);
-    if (state.mode === mode && state.current && state.current.id === listItem.id) setHero(detail);
+    if (state.currentType === mode && state.current && state.current.id === listItem.id) setHero(detail);
   } catch (e) {
     // Keep the list data if details fail; the poster and title still show.
-    if (mode === 'tv' && state.mode === mode && state.current && state.current.id === listItem.id && !state.episodes.length) {
+    if (mode === 'tv' && state.currentType === mode && state.current && state.current.id === listItem.id && !state.episodes.length) {
       state.pickerShowId = listItem.id;
       state.seasons = [1];
       state.season = 1;
@@ -2151,6 +2216,8 @@ function attachStream(movie, stream, base = '', episodeInfo = null, subtitles = 
     t('source') + ': ', a, ' · ' + t('quality') + ': ' + (stream.quality || 'HD'),
     stream.proxy_url ? ' · ' + t('viaResolver') : ''
   );
+  sessionStats.streamStarts += 1;
+  persistSessionStats();
   card.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   video.removeAttribute('src');
@@ -2209,6 +2276,7 @@ function setMode(mode) {
   state.total = 0;
   state.totalPages = 1;
   if (!watchlistOpen) state.view = preservedQuery ? 'search' : 'popular';
+  if (!watchlistOpen) el('hero').hidden = false;
   state.query = preservedQuery;
   state.genreId = null;
   state.genreName = '';
@@ -2330,6 +2398,8 @@ function runSearch(e) {
     return;
   }
   state.query = q;
+  sessionStats.searches += 1;
+  persistSessionStats();
   state.genreId = null;
   state.genreName = '';
   state.view = 'search';
