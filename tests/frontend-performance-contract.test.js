@@ -89,6 +89,7 @@ test('public backend metadata and docs use the CINEWIRE product identity', () =>
   const repoRoot = path.join(__dirname, '..');
   const api = fs.readFileSync(path.join(repoRoot, 'api/index.py'), 'utf8');
   const local = fs.readFileSync(path.join(repoRoot, 'syco23-resolver/app.py'), 'utf8');
+  const resolver = fs.readFileSync(path.join(repoRoot, 'api/_resolvers.py'), 'utf8');
   const shared = fs.readFileSync(path.join(repoRoot, 'api/_backend_shared.py'), 'utf8');
   const localReadme = fs.readFileSync(path.join(repoRoot, 'syco23-resolver/README.md'), 'utf8');
 
@@ -96,7 +97,8 @@ test('public backend metadata and docs use the CINEWIRE product identity', () =>
   assert.match(local, /FastAPI\(title="CINEWIRE Stream Resolver"/);
   assert.match(shared, /CINEWIRE — shared FastAPI backend helpers/);
   assert.match(localReadme, /^# CINEWIRE — Stream Resolver/m);
-  for (const source of [api, local, shared, localReadme]) {
+  for (const source of [api, local, resolver, shared, localReadme]) {
     assert.doesNotMatch(source, /SYSTEM CORRUPT|SYCO23/);
   }
+  assert.match(shared, /"service": "cinewire-resolver"/);
 });
