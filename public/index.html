@@ -1191,7 +1191,8 @@ function skeletons(n) {
 
 function addCards(movies, target = gridEl) {
   const frag = document.createDocumentFragment();
-  for (const m of movies) {
+  for (const raw of movies) {
+    const m = raw.media_type ? raw : { ...raw, media_type: state.mode };
     const itemTitle = titleOf(m);
     const saveKey = watchlistKey(m);
     const saved = state.watchlist.some((item) => watchlistKey(item) === saveKey);
@@ -1231,7 +1232,11 @@ function addCards(movies, target = gridEl) {
 
     const sub = document.createElement('div');
     sub.className = 'card-year';
-    sub.textContent = year(m);
+    sub.textContent = m.media_type === 'tv'
+      ? (state.lang === 'de' ? 'Serie · ' : 'Series · ') + year(m)
+      : m.media_type === 'movie'
+        ? (state.lang === 'de' ? 'Film · ' : 'Movie · ') + year(m)
+        : year(m);
 
     card.append(box, title, sub);
     card.addEventListener('click', () => selectItem(m, true));
@@ -1399,7 +1404,7 @@ function updateMoreButton() {
 function listPath(page, mode, view, query, genreId) {
   const kind = mode === 'tv' ? 'tv' : 'movie';
   if (view === 'search') {
-    return '/search/' + kind + '?query=' + encodeURIComponent(query) + '&page=' + page + '&include_adult=false';
+    return '/search/multi?query=' + encodeURIComponent(query) + '&page=' + page + '&include_adult=false';
   }
   if (view === 'genre') {
     return '/discover/' + kind + '?with_genres=' + encodeURIComponent(String(genreId)) + '&page=' + page + '&sort_by=popularity.desc';
@@ -1530,7 +1535,9 @@ async function loadPage(page) {
   try {
     const data = await api(listPath(page, mode, view, query, genreId));
     if (token !== loadToken) return;
-    const list = data.results || [];
+    const list = view === 'search'
+      ? (data.results || []).filter((item) => item.media_type === 'movie' || item.media_type === 'tv')
+      : (data.results || []).map((item) => item.media_type ? item : { ...item, media_type: mode });
     if (first) gridEl.innerHTML = '';
     addCards(list);
     state.movies = state.movies.concat(list);
@@ -1784,7 +1791,20 @@ function populateSeasonPicker(m) {
 }
 
 async function selectItem(listItem, scroll) {
-  const mode = state.mode;
+  const mode = listItem.media_type === 'tv' || listItem.media_type === 'movie' ? listItem.media_type : state.mode;
+  if (state.mode !== mode) {
+    state.mode = mode;
+    const tv = mode === 'tv';
+    tabMovie.classList.toggle('active', !tv);
+    tabTv.classList.toggle('active', tv);
+    tabMovie.setAttribute('aria-pressed', String(!tv));
+    tabTv.setAttribute('aria-pressed', String(tv));
+    btnPick.textContent = tv ? t('pickRandomSeries') : t('pickRandomMovie');
+    el('btnAnother').textContent = tv ? t('anotherSeries') : t('anotherMovie');
+    updateBrowseControls();
+    renderGenreChips();
+    updateWatchlistControl();
+  }
   setHero(listItem);
   if (scroll) {
     hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1793,10 +1813,10 @@ async function selectItem(listItem, scroll) {
   try {
     const path = (mode === 'tv' ? '/tv/' : '/movie/') + listItem.id + '?append_to_response=keywords';
     const detail = await api(path);
-    if (state.mode === mode && state.current && state.current.id === listItem.id) setHero(detail);
+    if (state.currentType === mode && state.current && state.current.id === listItem.id) setHero(detail);
   } catch (e) {
     // Keep the list data if details fail; the poster and title still show.
-    if (mode === 'tv' && state.mode === mode && state.current && state.current.id === listItem.id && !state.episodes.length) {
+    if (mode === 'tv' && state.currentType === mode && state.current && state.current.id === listItem.id && !state.episodes.length) {
       state.pickerShowId = listItem.id;
       state.seasons = [1];
       state.season = 1;
