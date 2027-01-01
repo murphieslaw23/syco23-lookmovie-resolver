@@ -4051,7 +4051,7 @@ if (location.protocol === 'file:' && !LOCAL_TMDB_API_KEY) {
 }
 
 // Progressive Web App: cache the application shell, never resolver/API traffic.
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+if ('serviceWorker' in navigator && window.isSecureContext) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((error) => {
       console.warn('CINEWIRE service worker registration failed:', error);
