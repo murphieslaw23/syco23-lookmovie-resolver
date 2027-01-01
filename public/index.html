@@ -1313,6 +1313,36 @@ function renderWatchlist() {
   btnMore.classList.add('hidden');
   updateWatchlistControl();
 }
+function openBrowseMode(mode) {
+  const wasWatchlist = state.view === 'watchlist';
+  if (wasWatchlist) {
+    state.view = 'popular';
+    state.query = '';
+    state.genreId = null;
+    state.genreName = '';
+    state.current = null;
+    state.pickerShowId = null;
+    state.seasons = [];
+    state.episodes = [];
+    state.season = 1;
+    state.episode = 1;
+    state.playing = null;
+    if (state.hls) { state.hls.destroy(); state.hls = null; }
+    setDiscoveryVisibility(true);
+  }
+  if (state.mode !== mode) {
+    setMode(mode);
+    return;
+  }
+  if (wasWatchlist) {
+    loadToken++;
+    state.loading = false;
+    updateBrowseControls();
+    renderGenreChips();
+    updateWatchlistControl();
+    loadPage(1);
+  }
+}
 function openWatchlist() {
   setDiscoveryVisibility(false);
   if (state.view === 'watchlist') {
@@ -2416,8 +2446,8 @@ el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', playStream);
 btnMore.addEventListener('click', () => loadPage(state.page + 1));
 btnWatchlist.addEventListener('click', openWatchlist);
-el('mobileNavMovies').addEventListener('click', () => setMode('movie'));
-el('mobileNavSeries').addEventListener('click', () => setMode('tv'));
+el('mobileNavMovies').addEventListener('click', () => openBrowseMode('movie'));
+el('mobileNavSeries').addEventListener('click', () => openBrowseMode('tv'));
 el('mobileNavWatchlist').addEventListener('click', openWatchlist);
 updateWatchlistControl();
 el('btnTop').addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
