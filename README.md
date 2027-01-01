@@ -4,9 +4,24 @@ CINEWIRE movie and series discovery and streaming frontend with LookMovie, Skonf
 ## Structure
 
 - `public/index.html` — the CINEWIRE movie and series page (source switch LookMovie /
-  Skonflix / s.to / WatchLuna / Koddo / StreamXTV, EN / GER language toggle,
-  Movies/Series switch, search box, genre filters, season and episode pickers,
-  subtitle menu). Vercel serves it and the `/api` function.
+  Skonflix / s.to / WatchLuna / Koddo / StreamXTV, icon header with Explore and
+  search toggles, EN / DE language toggle and settings, Movies/Series switch,
+  Explore hub and collection views, season and episode pickers, subtitle menu).
+  Vercel serves it and the `/api` function.
+- `public/assets/rail-controller.js` — the shared rail controller. It renders
+  teasers, appends cards, updates the discovery headings and visibility, and
+  handles Show more state for every discovery rail and the recommendation rail.
+  The page passes its helpers in; Node can load it directly with `require()`.
+- `public/assets/rail-loaders.js` — the discovery and recommendation rail data
+  loaders. They fetch the TMDB lists and personal recommendations, then pass
+  the results to the rail controller. Node can also load this file directly
+  with `require()`.
+- `public/assets/explore-hub.js` — the Explore hub data loader. It loads genre,
+  studio / network, actor and topic cards from TMDB, adds images, counts, top
+  titles or popularity details, and caches the result per mode and language.
+  Node can also load this file directly with `require()`. Run all frontend unit
+  tests with
+  `node --test tests/explore-hub.test.js tests/rail-controller.test.js tests/rail-loaders.test.js`.
 - `api/_resolvers.py` — the shared resolver code. It resolves streams through
   LookMovie (`lmscript.xyz`), Skonflix (its watch player → Punkflix HLS), s.to
   (`serienstream.to` → VOE), WatchLuna / Koddo (shared Cine catalog and
@@ -16,7 +31,8 @@ CINEWIRE movie and series discovery and streaming frontend with LookMovie, Skonf
   access-token check, resolver dispatch, stream proxy transport, TMDB query
   helper, health payload and answer shaping. Both backends import both shared
   files; each keeps its own cache and proxy authorization.
-- `api/index.py` — the Vercel function. It serves these routes, proxies the
+- `api/index.py` — the Vercel function. It serves these routes, caches TMDB
+  answers in memory (`TMDB_CACHE_TTL_SECONDS`, default 600), proxies the
   stream with signed links, and adds `proxy_url` fields to the resolver answers.
   Routes:
   `/api/health`, `/api/tmdb/<path>`, `/api/resolve/lookmovie`,
@@ -66,14 +82,39 @@ try, default 6), `LOOKMOVIE_RETRY_DELAY` (base delay in seconds, default 0.3),
 and `LOOKMOVIE_BUDGET_SECONDS` (total time for LookMovie API calls in one
 resolve, default 20).
 
-## Browse and search
+## Browse, Explore and search
 
-The page loads popular movies and series from TMDB by default. Use the search
-box to find a title by name, or pick a genre chip to list popular titles in that
-genre. Search and genre results come from TMDB (20 titles per page), and **Load
-more** fetches the next page. Playback still resolves the chosen title through
-LookMovie. Switching between Movies and Series clears the search and genre
-filter for the new mode.
+The page loads popular movies and series from TMDB by default. Click the search
+icon to open the search bar and find a title by name. The search bar closes with
+Escape, a click outside or a search submit.
+
+The compass button in the header, or **Explore** in the mobile navigation, opens
+the Explore view. It replaces the old genre dropdown with four horizontal
+carousels:
+
+- **Genres** — every TMDB genre with a backdrop, title count and top title.
+- **Studios & networks** — curated production companies (movies) or networks
+  (series) with a backdrop, title count and top title.
+- **Actors & creators** — popular people with a profile image, popularity score
+  and known-for titles.
+- **Topics** — curated discovery collections such as Hidden gems, Critically
+  acclaimed, New & popular, Timeless classics, Sci-fi worlds, Binge-worthy and
+  Crime & mystery, with a backdrop, title count and description.
+
+Use the arrow buttons or swipe a carousel to scroll. Clicking a card opens a
+collection grid with a **Back to Explore** button. Genre, studio and topic
+collections come from TMDB Discover (20 titles per page, **Load more** fetches
+the next page). Actor collections list that person's movies or series for the
+active mode, sorted by popularity. Search and collection results come from TMDB
+(20 titles per page for search), and **Load more** fetches the next page.
+Playback still resolves the chosen title through the active source. The search,
+watchlist, Explore and collection views hide the featured hero and the discovery
+rails; clicking a result or watchlist card opens it as the selected title for
+details and playback. Switching between Movies and Series keeps the Explore
+view open with the new mode's carousels. Switching language reloads Explore and
+collection data in the new language. The Explore data is cached in the page per
+mode and language. A lane with a failed load, or a card with a missing image or
+count, is not cached, so the next visit retries it.
 
 ## Sources
 
@@ -140,10 +181,11 @@ for WatchLuna page links). StreamXTV uses `STREAMXTV_BASE` (default
 `https://framextv.pro`) and `STREAMXTV_BUDGET_SECONDS` (total time budget for
 one StreamXTV resolve, default 24 seconds).
 
-## Language toggle (EN / GER)
+## Language toggle (EN / DE)
 
-The top bar has an EN / GER switch. It changes the page labels and the TMDB
-language. Every TMDB request from the page has `language=en-US` or
+The top bar has one language button. It shows the active language (`EN` or
+`DE`) and switches to the other language on click. It changes the page labels
+and the TMDB language. Every TMDB request from the page has `language=en-US` or
 `language=de-DE`, so titles, overviews, genres, episode names and search
 results follow the switch. Requests through the backend proxy also carry
 `lang=en|de`; the proxy maps `lang` to the TMDB language and uses it over a
@@ -154,6 +196,45 @@ audio language passed to s.to. StreamXTV is an English catalog; its resolver
 keeps one cache entry per `lang` but returns its English title and streams.
 The choice is saved in the browser. Switching language reloads the current
 list in the new language.
+
+## Overview design
+
+The overview shows each TMDB category (Trending, Most popular, Top rated, Now
+playing / Currently on air) with six entries at first: one large teaser with
+backdrop, rating, year, genres and overview text, plus five posters. **Show
+more** loads the next entries (and the next TMDB page when needed). The
+**Continue watching** and **Recommended for you** rails use the same layout.
+The shared rail logic lives in `public/assets/rail-controller.js` and
+`public/assets/rail-loaders.js`.
+
+## Settings
+
+The header gear button opens **Settings** (saved in the browser):
+
+- **Language** — English or German. Same as the EN / GER switch.
+- **Resolver** — Automatic picks the best source for the language. Choosing a
+  source uses only that source and shows its error if it cannot play.
+- **Preferred quality** — Automatic (best available) or 4K, 1080p, 720p, 480p.
+- **Maximum quality** — No limit or 4K, 1080p, 720p, 480p. Streams above the
+  limit are skipped; if none fit, the lowest available stream is used.
+- **Clear watch history** — Deletes the local resume progress and viewing
+  history.
+
+Preferences are stored under the local-storage keys `cinewire:resolver`,
+`cinewire:quality` and `cinewire:max-quality`.
+
+## Resume watching and recommendations
+
+Playback progress is saved in this browser (`cinewire:resume`). The overview
+shows a **Continue watching** rail with progress bars. Clicking a card loads
+the title (and the saved season and episode for series) and continues from the
+saved position. Pressing **Play stream** also continues from the saved
+position. Finished titles leave the rail automatically.
+
+Each started stream is also stored in the local viewing history
+(`cinewire:history`). The **Recommended for you** rail asks TMDB for
+recommendations of the most recent titles and falls back to the most used
+genre. No account or server-side sync is needed; both lists stay local.
 
 ## Watchlist
 

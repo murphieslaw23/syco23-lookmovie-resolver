@@ -19,12 +19,11 @@ Caching: Redis when REDIS_URL is set, in-memory TTLCache otherwise.
 import json
 import logging
 import os
-import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode, urljoin, urlparse
+from typing import Any, Dict, Optional
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from cachetools import TTLCache
@@ -53,6 +52,7 @@ from _backend_shared import (  # noqa: E402
     _prepare_tmdb_params,
     _proxy_stream,
     _require_token,
+    _rewrite_playlist as _shared_rewrite_playlist,
     _shape_success,
     resolve_dependency,
     resolve_for_source,
@@ -64,7 +64,7 @@ from _resolvers import (  # noqa: E402
     tmdb_cache,
 )
 
-BUILD_ID = os.getenv("BUILD_ID", "3.8.0")
+BUILD_ID = os.getenv("BUILD_ID", "3.9.0")
 app = FastAPI(title="SYCO23 LookMovie Resolver", version=BUILD_ID)
 
 # The frontend lives in ../public in the repo. Override with PAGE_DIR.
@@ -107,7 +107,7 @@ class RedisCache:
         return json.loads(raw) if raw else None
 
     async def set(self, key: str, value: Dict[str, Any], ttl: int) -> None:
-        await self._redis.setex(key, ttl, json.dumps(value))
+        await self._redis.setex(key, ttl or self._ttl, json.dumps(value))
 
 
 CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
@@ -152,24 +152,12 @@ def _proxy_path(target: str, token: str = "", src: str = "") -> str:
 
 def _rewrite_playlist(text: str, base_url: str, token: str = "", src: str = "") -> str:
     """Point every playlist link back at the proxy, so no CDN call leaves the browser."""
-    out: List[str] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            out.append(line)
-            continue
-        if stripped.startswith("#"):
-            def repl(match: "re.Match[str]") -> str:
-                absolute = urljoin(base_url, match.group(2))
-                _allow(absolute)
-                return match.group(1) + _proxy_path(absolute, token, src) + match.group(3)
-
-            out.append(re.sub(r'(URI=")([^"]+)(")', repl, line))
-            continue
-        target = urljoin(base_url, stripped)
-        _allow(target)
-        out.append(_proxy_path(target, token, src))
-    return "\n".join(out) + "\n"
+    return _shared_rewrite_playlist(
+        text,
+        base_url,
+        lambda url: _proxy_path(url, token, src),
+        on_absolute=_allow,
+    )
 
 
 def _finalize(
@@ -220,54 +208,8 @@ async def health():
     return payload
 
 
-@app.get("/resolve/lookmovie")
-@app.get("/api")
-async def resolve_lookmovie(
-    req: _ResolveRequest = Depends(resolve_dependency("lookmovie")),
-):
-    cached = await cache.get(req.key)
-    if cached is not None:
-        return _cached_answer(cached)
-
-    started = time.time()
-    result = await resolve_for_source("lookmovie", req)
-    result = _finalize(result, "lookmovie", req.tmdb_id, started)
-    await _store_answer(req.key, result)
-
-    return JSONResponse(result)
-
-
-@app.get("/resolve/skonflix")
-async def resolve_skonflix_route(
-    req: _ResolveRequest = Depends(resolve_dependency("skonflix")),
-):
-    cached = await cache.get(req.key)
-    if cached is not None:
-        return _cached_answer(cached)
-
-    started = time.time()
-    result = await resolve_for_source("skonflix", req)
-    result = _finalize(result, "skonflix", req.tmdb_id, started)
-    await _store_answer(req.key, result)
-    return JSONResponse(result)
-
-
-@app.get("/resolve/sto")
-async def resolve_sto_route(
-    req: _ResolveRequest = Depends(resolve_dependency("sto")),
-):
-    cached = await cache.get(req.key)
-    if cached is not None:
-        return _cached_answer(cached)
-
-    started = time.time()
-    result = await resolve_for_source("sto", req)
-    result = _finalize(result, "sto", req.tmdb_id, started)
-    await _store_answer(req.key, result)
-    return JSONResponse(result)
-
-
-async def _resolve_cine_route(site: str, req: _ResolveRequest) -> Any:
+async def _resolve_answer(site: str, req: _ResolveRequest) -> Any:
+    """Return a cached answer or resolve one source and cache it."""
     cached = await cache.get(req.key)
     if cached is not None:
         return _cached_answer(cached)
@@ -278,32 +220,47 @@ async def _resolve_cine_route(site: str, req: _ResolveRequest) -> Any:
     return JSONResponse(result)
 
 
+@app.get("/resolve/lookmovie")
+@app.get("/api")
+async def resolve_lookmovie(
+    req: _ResolveRequest = Depends(resolve_dependency("lookmovie")),
+):
+    return await _resolve_answer("lookmovie", req)
+
+
+@app.get("/resolve/skonflix")
+async def resolve_skonflix_route(
+    req: _ResolveRequest = Depends(resolve_dependency("skonflix")),
+):
+    return await _resolve_answer("skonflix", req)
+
+
+@app.get("/resolve/sto")
+async def resolve_sto_route(
+    req: _ResolveRequest = Depends(resolve_dependency("sto")),
+):
+    return await _resolve_answer("sto", req)
+
+
 @app.get("/resolve/watchluna")
 async def resolve_watchluna_route(
     req: _ResolveRequest = Depends(resolve_dependency("watchluna")),
 ):
-    return await _resolve_cine_route("watchluna", req)
+    return await _resolve_answer("watchluna", req)
 
 
 @app.get("/resolve/koddo")
 async def resolve_koddo_route(
     req: _ResolveRequest = Depends(resolve_dependency("koddo")),
 ):
-    return await _resolve_cine_route("koddo", req)
+    return await _resolve_answer("koddo", req)
 
 
 @app.get("/resolve/streamxtv")
 async def resolve_streamxtv_route(
     req: _ResolveRequest = Depends(resolve_dependency("streamxtv")),
 ):
-    cached = await cache.get(req.key)
-    if cached is not None:
-        return _cached_answer(cached)
-    started = time.time()
-    result = await resolve_for_source("streamxtv", req)
-    result = _finalize(result, "streamxtv", req.tmdb_id, started)
-    await _store_answer(req.key, result)
-    return JSONResponse(result)
+    return await _resolve_answer("streamxtv", req)
 
 
 @app.get("/stream/proxy")
@@ -332,6 +289,7 @@ async def stream_proxy(
         token=proxy_token,
         rewrite_playlist=_rewrite_playlist,
         error_message="The stream server returned HTTP %d.",
+        reject_private_redirect=True,
     )
 
 
@@ -346,7 +304,7 @@ async def tmdb_proxy(path: str, request: Request):
         )
 
     params = _prepare_tmdb_params(request.query_params)
-    key = path + "?" + urlencode(sorted(params.items()))
+    key = path + "?" + urlencode(sorted((k, v) for k, v in params.items() if k != "api_key"))
     if key in tmdb_cache:
         return JSONResponse(tmdb_cache[key])
 
@@ -367,8 +325,9 @@ async def tmdb_proxy(path: str, request: Request):
 
 
 @app.delete("/cache/clear")
-async def clear_cache():
+async def clear_cache(request: Request, token: str = Query("")):
     global cache
+    _require_token(request, token)
     if REDIS_URL:
         import redis.asyncio as redis
 

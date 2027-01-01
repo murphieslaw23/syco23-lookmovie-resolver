@@ -14,9 +14,10 @@ stay in each backend.
 import hmac
 import logging
 import os
+import re
 import time
-from typing import Any, Callable, Dict, NamedTuple, Optional
-from urllib.parse import urlparse
+from typing import Any, Callable, Dict, List, NamedTuple, Optional
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import HTTPException, Query, Request
@@ -46,6 +47,33 @@ from _resolvers import (
 log = logging.getLogger("syco23-resolver")
 ACCESS_TOKEN = os.getenv("ACCESS_TOKEN", "").strip()
 PLAYLIST_LIMIT = 4 * 1024 * 1024
+URI_ATTR_RE = re.compile(r'(URI=")([^"]+)(")')
+
+
+def _rewrite_playlist(
+    text: str,
+    base_url: str,
+    proxy_path: Callable[[str], str],
+    on_absolute: Optional[Callable[[str], None]] = None,
+) -> str:
+    """Point every playlist link at the backend proxy, so the browser never calls the CDN."""
+    def link(target: str) -> str:
+        absolute = urljoin(base_url, target)
+        if on_absolute is not None:
+            on_absolute(absolute)
+        return proxy_path(absolute)
+
+    out: List[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            out.append(line)
+            continue
+        if stripped.startswith("#"):
+            out.append(URI_ATTR_RE.sub(lambda m: m.group(1) + link(m.group(2)) + m.group(3), line))
+            continue
+        out.append(link(stripped))
+    return "\n".join(out) + "\n"
 
 # Per-source query defaults and validation rules. Both backends read this table
 # for their FastAPI Query defaults and for request validation.
@@ -313,7 +341,12 @@ async def _proxy_stream(
             await client.aclose()
         if len(body) > PLAYLIST_LIMIT:
             raise HTTPException(status_code=502, detail="The stream playlist is too large.")
-        text = rewrite_playlist(body.decode("utf-8", "replace"), final_url, token, src=src)
+        try:
+            text = rewrite_playlist(body.decode("utf-8", "replace"), final_url, token, src=src)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=502, detail="The stream playlist could not be rewritten."
+            ) from exc
         return Response(
             content=text,
             media_type="application/vnd.apple.mpegurl",

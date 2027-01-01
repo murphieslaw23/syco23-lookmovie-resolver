@@ -24,12 +24,11 @@ import hashlib
 import hmac
 import logging
 import os
-import re
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-from urllib.parse import urlencode, urljoin, urlparse
+from typing import Any, Dict, Optional
+from urllib.parse import urlencode, urlparse
 
 import httpx
 from cachetools import TTLCache
@@ -58,6 +57,7 @@ from _backend_shared import (  # noqa: E402
     _prepare_tmdb_params,
     _proxy_stream,
     _require_token,
+    _rewrite_playlist as _shared_rewrite_playlist,
     _shape_success,
     resolve_dependency,
     resolve_for_source,
@@ -72,6 +72,10 @@ CACHE_TTL_SECONDS = int(os.getenv("CACHE_TTL_SECONDS", "300"))
 CACHE_MAXSIZE = int(os.getenv("CACHE_MAXSIZE", "500"))
 _cache: TTLCache = TTLCache(maxsize=CACHE_MAXSIZE, ttl=CACHE_TTL_SECONDS)
 
+TMDB_CACHE_TTL_SECONDS = int(os.getenv("TMDB_CACHE_TTL_SECONDS", "600"))
+TMDB_CACHE_MAXSIZE = int(os.getenv("TMDB_CACHE_MAXSIZE", "500"))
+_tmdb_cache: TTLCache = TTLCache(maxsize=TMDB_CACHE_MAXSIZE, ttl=TMDB_CACHE_TTL_SECONDS)
+
 # Signs proxy links so a fresh function instance still trusts a link from an
 # earlier resolve. TMDB_API_KEY is a server secret and stays identical across
 # instances, so it doubles as the signing key.
@@ -79,7 +83,6 @@ PROXY_SECRET = (
     os.getenv("PROXY_SECRET") or TMDB_API_KEY or "syco23-lookmovie-proxy"
 ).encode()
 
-URI_ATTR_RE = re.compile(r'(URI=")([^"]+)(")')
 
 def _sign(url: str, proxy_index: Optional[int] = None) -> str:
     payload = url if proxy_index is None else "%s|%d" % (url, proxy_index)
@@ -116,25 +119,9 @@ def _rewrite_playlist(
     text: str, base_url: str, token: str = "", proxy_index: Optional[int] = None, src: str = ""
 ) -> str:
     """Point every playlist link back at the proxy, so the browser never calls the CDN."""
-    out: List[str] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            out.append(line)
-            continue
-        if stripped.startswith("#"):
-            def repl(match: "re.Match[str]") -> str:
-                absolute = urljoin(base_url, match.group(2))
-                return (
-                    match.group(1)
-                    + _proxy_path(absolute, token, proxy_index, src)
-                    + match.group(3)
-                )
-
-            out.append(URI_ATTR_RE.sub(repl, line))
-            continue
-        out.append(_proxy_path(urljoin(base_url, stripped), token, proxy_index, src))
-    return "\n".join(out) + "\n"
+    return _shared_rewrite_playlist(
+        text, base_url, lambda url: _proxy_path(url, token, proxy_index, src)
+    )
 
 
 def _finalize(
@@ -151,7 +138,6 @@ def _finalize(
     )
 
 
-
 @app.get("/api/health")
 @app.get("/api")
 async def health() -> Any:
@@ -164,6 +150,10 @@ async def tmdb_proxy(path: str, request: Request) -> Any:
     if not TMDB_API_KEY:
         raise HTTPException(status_code=503, detail="TMDB_API_KEY is not set for this deployment")
     params = _prepare_tmdb_params(request.query_params)
+    cache_key = path + "?" + urlencode(sorted((k, v) for k, v in params.items() if k != "api_key"))
+    cached = _tmdb_cache.get(cache_key)
+    if cached is not None:
+        return JSONResponse(cached)
     async with httpx.AsyncClient() as client:
         try:
             resp = await client.get(f"{TMDB_BASE}/{path}", params=params, timeout=20)
@@ -171,60 +161,19 @@ async def tmdb_proxy(path: str, request: Request) -> Any:
             raise HTTPException(status_code=502, detail="TMDB request failed") from exc
     if resp.status_code >= 400:
         raise HTTPException(status_code=resp.status_code, detail="TMDB request failed")
-    return JSONResponse(resp.json())
+    try:
+        data = resp.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="TMDB returned an unexpected answer") from exc
+    _tmdb_cache[cache_key] = data
+    return JSONResponse(data)
 
 
-@app.get("/api/resolve/lookmovie")
-@app.get("/api/resolve")
-@app.get("/api")
-async def resolve_lookmovie(
-    req: _ResolveRequest = Depends(resolve_dependency("lookmovie")),
-) -> Any:
+async def _resolve_answer(site: str, req: _ResolveRequest) -> Any:
+    """Return a cached answer or resolve one source and cache it."""
     cached = _cache.get(req.key)
     if cached is not None:
-        log.debug("Cache hit for tmdb_id=%s", req.tmdb_id)
-        return JSONResponse(cached)
-
-    started = time.time()
-    result = await resolve_for_source("lookmovie", req)
-    result = _finalize(result, "lookmovie", req.tmdb_id, started)
-    _cache[req.key] = result
-    return JSONResponse(result)
-
-
-@app.get("/api/resolve/skonflix")
-async def resolve_skonflix_route(
-    req: _ResolveRequest = Depends(resolve_dependency("skonflix")),
-) -> Any:
-    cached = _cache.get(req.key)
-    if cached is not None:
-        return JSONResponse(cached)
-
-    started = time.time()
-    result = await resolve_for_source("skonflix", req)
-    result = _finalize(result, "skonflix", req.tmdb_id, started)
-    _cache[req.key] = result
-    return JSONResponse(result)
-
-
-@app.get("/api/resolve/sto")
-async def resolve_sto_route(
-    req: _ResolveRequest = Depends(resolve_dependency("sto")),
-) -> Any:
-    cached = _cache.get(req.key)
-    if cached is not None:
-        return JSONResponse(cached)
-
-    started = time.time()
-    result = await resolve_for_source("sto", req)
-    result = _finalize(result, "sto", req.tmdb_id, started)
-    _cache[req.key] = result
-    return JSONResponse(result)
-
-
-async def _resolve_cine_route(site: str, req: _ResolveRequest) -> Any:
-    cached = _cache.get(req.key)
-    if cached is not None:
+        log.debug("Cache hit for %s tmdb_id=%s", site, req.tmdb_id)
         return JSONResponse(cached)
     started = time.time()
     result = await resolve_for_source(site, req)
@@ -233,32 +182,47 @@ async def _resolve_cine_route(site: str, req: _ResolveRequest) -> Any:
     return JSONResponse(result)
 
 
+@app.get("/api/resolve/lookmovie")
+@app.get("/api/resolve")
+async def resolve_lookmovie(
+    req: _ResolveRequest = Depends(resolve_dependency("lookmovie")),
+) -> Any:
+    return await _resolve_answer("lookmovie", req)
+
+
+@app.get("/api/resolve/skonflix")
+async def resolve_skonflix_route(
+    req: _ResolveRequest = Depends(resolve_dependency("skonflix")),
+) -> Any:
+    return await _resolve_answer("skonflix", req)
+
+
+@app.get("/api/resolve/sto")
+async def resolve_sto_route(
+    req: _ResolveRequest = Depends(resolve_dependency("sto")),
+) -> Any:
+    return await _resolve_answer("sto", req)
+
+
 @app.get("/api/resolve/watchluna")
 async def resolve_watchluna_route(
     req: _ResolveRequest = Depends(resolve_dependency("watchluna")),
 ) -> Any:
-    return await _resolve_cine_route("watchluna", req)
+    return await _resolve_answer("watchluna", req)
 
 
 @app.get("/api/resolve/koddo")
 async def resolve_koddo_route(
     req: _ResolveRequest = Depends(resolve_dependency("koddo")),
 ) -> Any:
-    return await _resolve_cine_route("koddo", req)
+    return await _resolve_answer("koddo", req)
 
 
 @app.get("/api/resolve/streamxtv")
 async def resolve_streamxtv_route(
     req: _ResolveRequest = Depends(resolve_dependency("streamxtv")),
 ) -> Any:
-    cached = _cache.get(req.key)
-    if cached is not None:
-        return JSONResponse(cached)
-    started = time.time()
-    result = await resolve_for_source("streamxtv", req)
-    result = _finalize(result, "streamxtv", req.tmdb_id, started)
-    _cache[req.key] = result
-    return JSONResponse(result)
+    return await _resolve_answer("streamxtv", req)
 
 
 @app.get("/api/stream/proxy")

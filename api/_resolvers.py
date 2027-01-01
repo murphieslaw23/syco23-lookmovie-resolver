@@ -291,8 +291,18 @@ def _upstream_referer(host: str, src: str = "") -> Dict[str, str]:
 
 
 def _quality_rank(quality: str) -> int:
-    digits = re.sub(r"\D", "", quality or "")
-    return int(digits) if digits else 0
+    """Numeric height of a quality label: 4K, 1440p, 1080p, 720p, 480p, HD, Auto."""
+    low = str(quality or "").lower()
+    if "4k" in low or "2160" in low:
+        return 2160
+    if "1440" in low or "2k" in low:
+        return 1440
+    match = re.search(r"(\d{3,4})", low)
+    if match:
+        return int(match.group(1))
+    if "hd" in low:
+        return 720
+    return 0
 
 
 def _minutes_label(minutes: float) -> str:
@@ -944,21 +954,11 @@ async def resolve_cine(
     cine_lang = (lang or ("en" if site == "watchluna" else "de")).strip().lower()
     cine_lang = "de" if cine_lang.startswith("de") else "en"
     tmdb_lang = _tmdb_language(cine_lang)
-    tmdb_no = tmdb_id.strip()
     fetch = _tmdb_tv if media_type == "tv" else _tmdb_movie
     title_key = "name" if media_type == "tv" else "title"
-    info: Dict[str, Any] = {}
-    if not tmdb_no.isdigit() or not title.strip() or not (year or "").strip():
-        info = await fetch(
-            direct or client, tmdb_no if tmdb_no.isdigit() else "", title, year, tmdb_lang
-        )
-        if not tmdb_no.isdigit():
-            tmdb_no = str(info.get("id") or "").strip()
-        if not title.strip():
-            title = str(info.get(title_key) or "").strip()
-        if not (year or "").strip():
-            date_key = "first_air_date" if media_type == "tv" else "release_date"
-            year = str(info.get(date_key) or "")[:4] or None
+    tmdb_no, title, year, info = await _tmdb_identify(
+        client, direct, media_type, tmdb_id, title, year, tmdb_lang
+    )
     if not tmdb_no.isdigit():
         raise ResolverError("%s needs a TMDB ID, or a title that TMDB knows." % brand)
     if not title.strip():
@@ -1240,16 +1240,6 @@ async def _streamxtv_working_subtitles(
     ]
 
 
-def _streamxtv_quality_rank(quality: str) -> int:
-    low = (quality or "").lower()
-    if "4k" in low or "2160" in low:
-        return 2160
-    if "1440" in low or "2k" in low:
-        return 1440
-    match = re.search(r"(\d{3,4})", low)
-    return int(match.group(1)) if match else 0
-
-
 def _streamxtv_streams(payload: Any) -> List[Dict[str, Any]]:
     """Playable links from one FrameX TV stream answer."""
     if not isinstance(payload, dict) or not isinstance(payload.get("sources"), list):
@@ -1279,7 +1269,7 @@ def _streamxtv_streams(payload: Any) -> List[Dict[str, Any]]:
         rows.append(
             (
                 0 if via_proxy else 1,
-                -_streamxtv_quality_rank(quality),
+                -_quality_rank(quality),
                 index,
                 {
                     "url": url,
@@ -1422,21 +1412,9 @@ async def resolve_streamxtv(
     brand = "StreamXTV"
     deadline = time.monotonic() + STREAMXTV_BUDGET_SECONDS
     tmdb_lang = _tmdb_language(lang)
-    tmdb_no = tmdb_id.strip()
-    fetch = _tmdb_tv if media_type == "tv" else _tmdb_movie
-    title_key = "name" if media_type == "tv" else "title"
-    info: Dict[str, Any] = {}
-    if not tmdb_no.isdigit() or not title.strip() or not (year or "").strip():
-        info = await fetch(
-            direct or client, tmdb_no if tmdb_no.isdigit() else "", title, year, tmdb_lang
-        )
-        if not tmdb_no.isdigit():
-            tmdb_no = str(info.get("id") or "").strip()
-        if not title.strip():
-            title = str(info.get(title_key) or "").strip()
-        if not (year or "").strip():
-            date_key = "first_air_date" if media_type == "tv" else "release_date"
-            year = str(info.get(date_key) or "")[:4] or None
+    tmdb_no, title, year, _ = await _tmdb_identify(
+        client, direct, media_type, tmdb_id, title, year, tmdb_lang
+    )
     if not tmdb_no.isdigit() and title.strip():
         tmdb_no = await _streamxtv_search_id(client, title, year, media_type, deadline)
     label = "%s%s" % (title.strip() or "TMDB %s" % tmdb_no, " (%s)" % year if year else "")
@@ -2103,6 +2081,39 @@ async def _tmdb_search(
     return found
 
 
+async def _tmdb_record(
+    client: httpx.AsyncClient,
+    media_type: str,
+    tmdb_id: str,
+    title: str = "",
+    year: Optional[str] = None,
+    language: str = "en-US",
+    append: str = "",
+) -> Dict[str, Any]:
+    """One cached TMDB movie or series record. Empty when it is not available."""
+    if not TMDB_API_KEY:
+        return {}
+    kind = "tv" if media_type == "tv" else "movie"
+    tmdb_id = (tmdb_id or "").strip()
+    if not tmdb_id.isdigit():
+        tmdb_id = await _tmdb_search(client, title, year, kind, language)
+        if not tmdb_id:
+            return {}
+    key = "tmdb:%s:%s:%s" % (kind, language, tmdb_id)
+    if key in tmdb_cache:
+        return tmdb_cache[key]
+    params: Dict[str, Any] = {"api_key": TMDB_API_KEY, "language": language}
+    if append:
+        params["append_to_response"] = append
+    try:
+        resp = await client.get("%s/%s/%s" % (TMDB_BASE, kind, tmdb_id), params=params)
+        data = resp.json() if resp.status_code == 200 else {}
+    except (httpx.HTTPError, ValueError):
+        data = {}
+    tmdb_cache[key] = data
+    return data
+
+
 async def _tmdb_movie(
     client: httpx.AsyncClient,
     tmdb_id: str,
@@ -2111,26 +2122,7 @@ async def _tmdb_movie(
     language: str = "en-US",
 ) -> Dict[str, Any]:
     """Title, runtime and IMDb ID from TMDB. Empty when it is not available."""
-    if not TMDB_API_KEY:
-        return {}
-    tmdb_id = (tmdb_id or "").strip()
-    if not tmdb_id.isdigit():
-        tmdb_id = await _tmdb_search(client, title, year, "movie", language)
-        if not tmdb_id:
-            return {}
-    key = "tmdb:movie:%s:%s" % (language, tmdb_id)
-    if key in tmdb_cache:
-        return tmdb_cache[key]
-    try:
-        resp = await client.get(
-            "%s/movie/%s" % (TMDB_BASE, tmdb_id),
-            params={"api_key": TMDB_API_KEY, "language": language},
-        )
-        data = resp.json() if resp.status_code == 200 else {}
-    except (httpx.HTTPError, ValueError):
-        data = {}
-    tmdb_cache[key] = data
-    return data
+    return await _tmdb_record(client, "movie", tmdb_id, title, year, language)
 
 
 async def _tmdb_tv(
@@ -2141,30 +2133,37 @@ async def _tmdb_tv(
     language: str = "en-US",
 ) -> Dict[str, Any]:
     """Series name, seasons and IMDb ID from TMDB. Empty when it is not available."""
-    if not TMDB_API_KEY:
-        return {}
-    tmdb_id = (tmdb_id or "").strip()
-    if not tmdb_id.isdigit():
-        tmdb_id = await _tmdb_search(client, title, year, "tv", language)
-        if not tmdb_id:
-            return {}
-    key = "tmdb:tv:%s:%s" % (language, tmdb_id)
-    if key in tmdb_cache:
-        return tmdb_cache[key]
-    try:
-        resp = await client.get(
-            "%s/tv/%s" % (TMDB_BASE, tmdb_id),
-            params={
-                "api_key": TMDB_API_KEY,
-                "language": language,
-                "append_to_response": "external_ids",
-            },
+    return await _tmdb_record(
+        client, "tv", tmdb_id, title, year, language, append="external_ids"
+    )
+
+
+async def _tmdb_identify(
+    client: httpx.AsyncClient,
+    direct: Optional[httpx.AsyncClient],
+    media_type: str,
+    tmdb_id: str,
+    title: str,
+    year: Optional[str],
+    language: str,
+) -> Tuple[str, str, Optional[str], Dict[str, Any]]:
+    """Fill a missing TMDB ID, title or year from TMDB for a resolver."""
+    fetch = _tmdb_tv if media_type == "tv" else _tmdb_movie
+    title_key = "name" if media_type == "tv" else "title"
+    tmdb_no = (tmdb_id or "").strip()
+    info: Dict[str, Any] = {}
+    if not tmdb_no.isdigit() or not title.strip() or not (year or "").strip():
+        info = await fetch(
+            direct or client, tmdb_no if tmdb_no.isdigit() else "", title, year, language
         )
-        data = resp.json() if resp.status_code == 200 else {}
-    except (httpx.HTTPError, ValueError):
-        data = {}
-    tmdb_cache[key] = data
-    return data
+        if not tmdb_no.isdigit():
+            tmdb_no = str(info.get("id") or "").strip()
+        if not title.strip():
+            title = str(info.get(title_key) or "").strip()
+        if not (year or "").strip():
+            date_key = "first_air_date" if media_type == "tv" else "release_date"
+            year = str(info.get(date_key) or "")[:4] or None
+    return tmdb_no, title, year, info
 
 
 async def _search(
