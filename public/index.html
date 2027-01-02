@@ -2886,6 +2886,7 @@ function updateHeroWatchlistButton() {
   const selectedContext = state.view === 'search' || state.view === 'watchlist' || state.view === 'collection';
   el('featuredLabel').textContent = selectedContext ? t('selectedTitle') : t(tv ? 'featuredRandomSeries' : 'featuredRandomMovie');
   button.disabled = !item || !item.id;
+  el('btnDetails').disabled = !item || !item.id;
   const saved = !!(item && item.id && isSaved({ ...item, media_type: state.currentType }));
   button.setAttribute('aria-pressed', String(saved));
   label.textContent = t(saved ? 'removeFeatured' : 'addFeatured');
