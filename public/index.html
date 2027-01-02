@@ -356,10 +356,10 @@
     .detail-play-dock { padding-left:1rem; padding-right:1rem; }
   }
   @media (max-width:480px) {
-    .detail-layout { grid-template-columns:5.75rem minmax(0,1fr); gap:.9rem; }
-    .detail-poster { border-radius:9px; }
-    .detail-copy h1 { font-size:1.55rem; }
-    .detail-overview { grid-column:1/-1; }
+    .detail-layout { grid-template-columns:minmax(0,1fr); gap:1rem; }
+    .detail-poster { width:7.5rem; border-radius:9px; }
+    .detail-copy h1 { font-size:1.8rem; }
+    .detail-overview { font-size:.9rem; }
     .detail-toolbar { margin-bottom:1.25rem; }
     .detail-cast { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; }
     .detail-play-dock { gap:.65rem; }
@@ -3193,15 +3193,17 @@ function closeDetailsPage() {
   el('detailPlayDock').hidden = true;
   // Restore the original episode picker location and visibility.
   el('hero').querySelector('.hero-content').insertBefore(el('episodePicker'), el('hero').querySelector('.hero-actions'));
-  el('hero').hidden = false;
-  resultsView.hidden = false;
-  exploreView.hidden = detailReturnView !== 'explore';
+  const returnToExplore = detailReturnView === 'explore';
+  const returnToWatchlist = detailReturnView === 'watchlist';
+  const returnToCollection = detailReturnView === 'collection';
+  el('hero').hidden = returnToExplore || returnToWatchlist || returnToCollection;
+  resultsView.hidden = returnToExplore;
+  exploreView.hidden = !returnToExplore;
   setDiscoveryVisibility(detailReturnView === 'popular');
-  if (detailReturnView === 'explore') {
-    resultsView.hidden = true;
-    el('hero').hidden = true;
+  if (returnToWatchlist) renderWatchlist();
+  if (!returnToExplore && !returnToWatchlist && !returnToCollection) {
+    hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
-  hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 async function selectItem(listItem, scroll) {
