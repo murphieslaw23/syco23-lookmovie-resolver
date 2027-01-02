@@ -7,7 +7,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'public/index.html'), 'u
 
 test('movie and series detail page has a dedicated accessible view', () => {
   assert.match(html, /id="detailView"[^>]*aria-labelledby="detailTitle"/);
-  assert.match(html, /id="detailCast"\s+class="detail-cast"/);
+  assert.match(html, /class="detail-cast" id="detailCast"/);
   assert.match(html, /id="btnDetails"/);
   assert.match(html, /function openDetailsPage\(\)/);
   assert.match(html, /function closeDetailsPage\(\)/);
