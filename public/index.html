@@ -3074,7 +3074,7 @@ function populateSeasonPicker(m) {
   loadSeason(m.id, state.season);
 }
 
-async let detailReturnView = 'popular';
+let detailReturnView = 'popular';
 let detailRequestToken = 0;
 
 function detailFact(text, className = '') {
@@ -3204,7 +3204,7 @@ function closeDetailsPage() {
   hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
-function selectItem(listItem, scroll) {
+async function selectItem(listItem, scroll) {
   el('hero').hidden = false;
   const mode = listItem.media_type === 'tv' || listItem.media_type === 'movie' ? listItem.media_type : state.mode;
   if (state.mode !== mode) {
