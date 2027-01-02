@@ -38,3 +38,9 @@ test('detail navigation restores the prior browse view and supports Escape', () 
   assert.match(html, /state\.view = detailReturnView/);
   assert.match(html, /event\.key === 'Escape' && state\.view === 'detail'/);
 });
+
+test('detail return and locale switching preserve search context', () => {
+  assert.match(html, /const returnToSearch = detailReturnView === 'search'/);
+  assert.match(html, /returnToSearch\);/);
+  assert.match(html, /if \(state\.view === 'detail'\)[\s\S]*?renderDetailPage\(state\.current\);[\s\S]*?return;/);
+});
