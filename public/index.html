@@ -4347,6 +4347,7 @@ function applyLanguage() {
     setGridTitle(viewLabel());
     updateMoreButton();
   }
+  if (state.view === 'detail' && state.current) renderDetailPage(state.current);
   syncSettingsForm();
 }
 
@@ -4454,6 +4455,11 @@ document.addEventListener('click', (event) => {
   closeSearchPanel(false);
 });
 document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && state.view === 'detail') {
+    event.preventDefault();
+    closeDetailsPage();
+    return;
+  }
   if (event.key !== 'Escape' || searchPanel.classList.contains('hidden')) return;
   if (!settingsGate.classList.contains('hidden') || !tokenGate.classList.contains('hidden')) return;
   closeSearchPanel(true);
