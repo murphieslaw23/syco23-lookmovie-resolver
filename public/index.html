@@ -3197,12 +3197,13 @@ function closeDetailsPage() {
   const returnToExplore = detailReturnView === 'explore';
   const returnToWatchlist = detailReturnView === 'watchlist';
   const returnToCollection = detailReturnView === 'collection';
-  el('hero').hidden = returnToExplore || returnToWatchlist || returnToCollection;
+  const returnToSearch = detailReturnView === 'search';
+  el('hero').hidden = returnToExplore || returnToWatchlist || returnToCollection || returnToSearch;
   resultsView.hidden = returnToExplore;
   exploreView.hidden = !returnToExplore;
   setDiscoveryVisibility(detailReturnView === 'popular');
   if (returnToWatchlist) renderWatchlist();
-  if (!returnToExplore && !returnToWatchlist && !returnToCollection) {
+  if (!returnToExplore && !returnToWatchlist && !returnToCollection && !returnToSearch) {
     hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
@@ -4366,6 +4367,10 @@ function setLang(lang) {
   loadGenres(state.mode);
   loadDiscovery(state.mode);
   if (state.view === 'watchlist') return;
+  if (state.view === 'detail') {
+    if (state.current) renderDetailPage(state.current);
+    return;
+  }
   if (state.view === 'explore') {
     void loadExplore();
     return;
