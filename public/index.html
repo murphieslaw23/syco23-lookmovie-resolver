@@ -315,6 +315,61 @@
     color: var(--muted);
   }
 
+  /* ---------- CINEWIRE title details ---------- */
+  .detail-page { padding-top: clamp(1.25rem, 3vw, 2.5rem); padding-bottom: 5rem; }
+  .detail-toolbar { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin-bottom:clamp(1.5rem,3vw,2.5rem); }
+  .detail-eyebrow { color:var(--accent); font-size:.7rem; font-weight:750; letter-spacing:.16em; }
+  .detail-layout { display:grid; grid-template-columns:minmax(12rem, 18rem) minmax(0,1fr); gap:clamp(1.5rem,4vw,4rem); align-items:start; }
+  .detail-poster { aspect-ratio:2/3; overflow:hidden; border-radius:var(--radius); background:var(--panel-2); border:1px solid var(--line); box-shadow:0 18px 50px rgba(0,0,0,.3); }
+  .detail-poster img { width:100%; height:100%; object-fit:cover; display:block; }
+  .detail-copy { min-width:0; padding-top:.35rem; }
+  .detail-copy h1 { font-size:clamp(2rem,5vw,4.4rem); line-height:1.02; letter-spacing:-.045em; overflow-wrap:anywhere; margin:0 0 1.1rem; }
+  .detail-facts { display:flex; flex-wrap:wrap; gap:.55rem 1rem; color:var(--muted); font-size:.9rem; margin-bottom:1.4rem; }
+  .detail-facts .star { color:var(--accent); font-weight:750; }
+  .detail-overview { max-width:68ch; color:#d5d2cd; font-size:1rem; line-height:1.75; white-space:pre-line; }
+  .detail-genres { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:1.3rem; }
+  .detail-genres .tag { margin:0; }
+  .detail-episode-slot { margin-top:1.5rem; }
+  .detail-primary-actions { display:flex; flex-wrap:wrap; gap:.75rem; margin-top:1.5rem; }
+  .detail-section { margin-top:clamp(2.5rem,5vw,4rem); }
+  .detail-section-heading { display:flex; align-items:baseline; justify-content:space-between; gap:1rem; margin-bottom:1rem; }
+  .detail-section-heading h2 { font-size:1.35rem; letter-spacing:-.02em; }
+  .detail-section-heading span { color:var(--muted); font-size:.8rem; }
+  .detail-cast { display:grid; grid-template-columns:repeat(auto-fill,minmax(7.5rem,1fr)); gap:1rem; }
+  .detail-cast-card { min-width:0; }
+  .detail-cast-photo { aspect-ratio:2/3; overflow:hidden; border-radius:10px; background:var(--panel-2); border:1px solid var(--line); }
+  .detail-cast-photo img { width:100%; height:100%; object-fit:cover; display:block; }
+  .detail-cast-name { margin-top:.55rem; font-size:.8rem; font-weight:700; line-height:1.3; }
+  .detail-cast-role { margin-top:.2rem; color:var(--muted); font-size:.72rem; line-height:1.35; }
+  .detail-play-dock { position:fixed; z-index:45; inset:auto 0 0; display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:.75rem max(1rem,env(safe-area-inset-right)) calc(.75rem + env(safe-area-inset-bottom)) max(1rem,env(safe-area-inset-left)); background:rgba(17,18,21,.94); border-top:1px solid var(--line); backdrop-filter:blur(18px); box-shadow:0 -12px 35px rgba(0,0,0,.25); }
+  .detail-play-dock[hidden] { display:none; }
+  .detail-dock-copy { min-width:0; display:flex; flex-direction:column; gap:.2rem; }
+  .detail-dock-copy strong { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.85rem; }
+  .detail-dock-copy span { color:var(--muted); font-size:.7rem; }
+  .detail-play-dock .btn { flex:0 0 auto; }
+  @media (max-width:760px) {
+    .detail-layout { grid-template-columns:minmax(6.5rem, 28vw) minmax(0,1fr); gap:1.1rem; }
+    .detail-copy h1 { font-size:clamp(1.55rem,6vw,2.5rem); }
+    .detail-overview { font-size:.87rem; line-height:1.6; }
+    .detail-facts { font-size:.75rem; gap:.4rem .65rem; margin-bottom:.8rem; }
+    .detail-cast { grid-template-columns:repeat(auto-fill,minmax(6.25rem,1fr)); gap:.8rem; }
+    .detail-play-dock { padding-left:1rem; padding-right:1rem; }
+  }
+  @media (max-width:480px) {
+    .detail-layout { grid-template-columns:5.75rem minmax(0,1fr); gap:.9rem; }
+    .detail-poster { border-radius:9px; }
+    .detail-copy h1 { font-size:1.55rem; }
+    .detail-overview { grid-column:1/-1; }
+    .detail-toolbar { margin-bottom:1.25rem; }
+    .detail-cast { grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; }
+    .detail-play-dock { gap:.65rem; }
+    .detail-dock-copy { max-width:48%; }
+    .detail-play-dock .btn { min-height:2.8rem; padding-inline:1rem; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .detail-play-dock, .detail-cast-photo img { transition:none; }
+  }
+
   /* ---------- Player ---------- */
   .player-card {
     margin-top: 30px;
@@ -882,6 +937,7 @@
         </div>
         <div class="hero-actions">
           <button id="btnPlay" class="btn btn-primary" disabled><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg>Play stream</button>
+          <button id="btnDetails" class="btn btn-ghost" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-info"></use></svg><span data-i18n="details">Details</span></button>
           <button id="btnAnother" class="btn">Another movie</button>
           <button id="btnHeroWatchlist" class="btn btn-ghost" type="button" aria-pressed="false"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-watchlist"></use></svg><span id="heroWatchlistLabel">Add to watchlist</span></button>
         </div>
@@ -889,6 +945,36 @@
       </div>
     </div>
   </section>
+
+  <section class="detail-page wrap" id="detailView" aria-labelledby="detailTitle" hidden>
+    <div class="detail-toolbar">
+      <button id="btnDetailBack" class="btn btn-ghost" type="button">← <span data-i18n="backToBrowse">Back to browsing</span></button>
+      <span class="detail-eyebrow" data-i18n="detailEyebrow">TITLE DETAILS</span>
+    </div>
+    <div class="detail-layout">
+      <div class="detail-poster" id="detailPoster"></div>
+      <div class="detail-copy">
+        <h1 id="detailTitle"></h1>
+        <div class="detail-facts" id="detailFacts"></div>
+        <p class="detail-overview" id="detailOverview"></p>
+        <div class="detail-genres" id="detailGenres"></div>
+        <div class="detail-episode-slot" id="detailEpisodeSlot"></div>
+        <div class="detail-primary-actions">
+          <button id="btnDetailPlayInline" class="btn btn-primary" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg><span data-i18n="playNow">Play now</span></button>
+          <button id="btnDetailSave" class="btn btn-ghost" type="button"></button>
+        </div>
+      </div>
+    </div>
+    <section class="detail-section" aria-labelledby="detailCastTitle">
+      <div class="detail-section-heading"><h2 id="detailCastTitle" data-i18n="castTitle">Cast & crew</h2><span id="detailCastStatus" role="status" aria-live="polite"></span></div>
+      <div class="detail-cast" id="detailCast"></div>
+    </section>
+  </section>
+
+  <div class="detail-play-dock" id="detailPlayDock" hidden>
+    <div class="detail-dock-copy"><strong id="detailDockTitle"></strong><span id="detailDockMeta"></span></div>
+    <button id="btnDetailDockPlay" class="btn btn-primary" type="button"><svg class="ui-icon" aria-hidden="true"><use href="/assets/cinewire-icons.svg#cinewire-play"></use></svg><span data-i18n="playNow">Play now</span></button>
+  </div>
 
   <div class="wrap">
     <section class="player-card hidden" id="playerCard">
@@ -1080,6 +1166,17 @@ const SOURCE_LABELS = { torrent: 'Torrent', lookmovie: 'LookMovie', skonflix: 'S
 // language s.to picks when both exist.
 const STRINGS = {
   pageTitle: ['CINEWIRE — Movies & Series', 'CINEWIRE — Filme & Serien'],
+  details: ['Details', 'Details'],
+  backToBrowse: ['Back to browsing', 'Zurück zur Übersicht'],
+  detailEyebrow: ['TITLE DETAILS', 'TITELDETAILS'],
+  castTitle: ['Cast & crew', 'Besetzung'],
+  castUnavailable: ['Cast information is not available yet.', 'Besetzungsinformationen sind noch nicht verfügbar.'],
+  detailLoading: ['Loading title details…', 'Titeldetails werden geladen…'],
+  playNow: ['Play now', 'Jetzt ansehen'],
+  detailRuntime: ['{minutes} min', '{minutes} Min.'],
+  detailSeasons: ['{count} seasons', '{count} Staffeln'],
+  detailEpisodes: ['{count} episodes', '{count} Folgen'],
+  noCast: ['No cast information available.', 'Keine Besetzungsinformationen verfügbar.'],
   brandSub: ['MOVIE & SERIES STREAM', 'FILM & SERIEN STREAM'],
   movies: ['Movies', 'Filme'],
   series: ['Series', 'Serien'],
@@ -2977,7 +3074,137 @@ function populateSeasonPicker(m) {
   loadSeason(m.id, state.season);
 }
 
-async function selectItem(listItem, scroll) {
+async let detailReturnView = 'popular';
+let detailRequestToken = 0;
+
+function detailFact(text, className = '') {
+  const node = document.createElement('span');
+  if (className) node.className = className;
+  node.textContent = text;
+  return node;
+}
+
+function renderDetailPage(item) {
+  const poster = el('detailPoster');
+  poster.replaceChildren();
+  if (item.poster_path) {
+    const img = document.createElement('img');
+    img.src = posterUrl(item.poster_path);
+    img.alt = t('posterOf', { title: titleOf(item) });
+    img.loading = 'eager';
+    img.decoding = 'async';
+    poster.appendChild(img);
+  }
+  el('detailTitle').textContent = titleOf(item);
+  el('detailOverview').textContent = item.overview || t('noOverview');
+  const facts = el('detailFacts');
+  facts.replaceChildren();
+  const score = rating(item);
+  if (score) facts.appendChild(detailFact('★ ' + score, 'star'));
+  if (year(item)) facts.appendChild(detailFact(year(item)));
+  if (state.currentType === 'tv') {
+    if (item.number_of_seasons) facts.appendChild(detailFact(t('detailSeasons', { count: item.number_of_seasons })));
+    if (item.number_of_episodes) facts.appendChild(detailFact(t('detailEpisodes', { count: item.number_of_episodes })));
+  } else if (item.runtime) facts.appendChild(detailFact(t('detailRuntime', { minutes: item.runtime })));
+  if (item.status) facts.appendChild(detailFact(item.status));
+  const genres = el('detailGenres');
+  genres.replaceChildren();
+  (item.genres || []).forEach((genre) => {
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = genre.name;
+    genres.appendChild(tag);
+  });
+  const save = el('detailSave');
+  const saved = isSaved({ ...item, media_type: state.currentType });
+  save.textContent = t(saved ? 'removeFeatured' : 'addFeatured');
+  save.setAttribute('aria-pressed', String(saved));
+  el('detailDockTitle').textContent = titleOf(item);
+  el('detailDockMeta').textContent = state.currentType === 'tv'
+    ? [item.first_air_date ? year(item) : '', item.number_of_seasons ? t('detailSeasons', { count: item.number_of_seasons }) : ''].filter(Boolean).join(' · ')
+    : [year(item), item.runtime ? t('detailRuntime', { minutes: item.runtime }) : ''].filter(Boolean).join(' · ');
+}
+
+async function openDetailsPage() {
+  const item = state.current;
+  if (!item || !item.id) return;
+  detailReturnView = state.view === 'detail' ? detailReturnView : state.view;
+  state.view = 'detail';
+  const token = ++detailRequestToken;
+  hero.hidden = true;
+  resultsView.hidden = true;
+  exploreView.hidden = true;
+  setDiscoveryVisibility(false);
+  el('detailView').hidden = false;
+  el('detailPlayDock').hidden = false;
+  renderDetailPage(item);
+  el('detailCast').replaceChildren();
+  el('detailCastStatus').textContent = t('detailLoading');
+  // Keep the existing TV season/episode controls; move the same live controls
+  // into the detail layout rather than creating a second stateful picker.
+  el('detailEpisodeSlot').appendChild(el('episodePicker'));
+  el('episodePicker').classList.toggle('hidden', state.currentType !== 'tv');
+  el('detailView').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const kind = state.currentType === 'tv' ? 'tv' : 'movie';
+  try {
+    const data = await api('/' + kind + '/' + item.id + '/credits');
+    if (token !== detailRequestToken || state.view !== 'detail' || !state.current || state.current.id !== item.id) return;
+    const cast = Array.isArray(data.cast) ? data.cast.slice(0, 18) : [];
+    el('detailCast').replaceChildren();
+    if (!cast.length) {
+      el('detailCastStatus').textContent = t('noCast');
+      return;
+    }
+    el('detailCastStatus').textContent = '';
+    const fragment = document.createDocumentFragment();
+    for (const person of cast) {
+      const card = document.createElement('article');
+      card.className = 'detail-cast-card';
+      const photo = document.createElement('div');
+      photo.className = 'detail-cast-photo';
+      if (person.profile_path) {
+        const img = document.createElement('img');
+        img.src = 'https://image.tmdb.org/t/p/w185' + person.profile_path;
+        img.alt = person.name || '';
+        img.loading = 'lazy';
+        img.decoding = 'async';
+        photo.appendChild(img);
+      }
+      const name = document.createElement('div');
+      name.className = 'detail-cast-name';
+      name.textContent = person.name || '';
+      const role = document.createElement('div');
+      role.className = 'detail-cast-role';
+      role.textContent = person.character || person.job || '';
+      card.append(photo, name, role);
+      fragment.appendChild(card);
+    }
+    el('detailCast').appendChild(fragment);
+  } catch (error) {
+    if (token === detailRequestToken) el('detailCastStatus').textContent = t('castUnavailable');
+  }
+}
+
+function closeDetailsPage() {
+  if (state.view !== 'detail') return;
+  detailRequestToken += 1;
+  state.view = detailReturnView;
+  el('detailView').hidden = true;
+  el('detailPlayDock').hidden = true;
+  // Restore the original episode picker location and visibility.
+  el('hero').querySelector('.hero-content').insertBefore(el('episodePicker'), el('hero').querySelector('.hero-actions'));
+  el('hero').hidden = false;
+  resultsView.hidden = false;
+  exploreView.hidden = detailReturnView !== 'explore';
+  setDiscoveryVisibility(detailReturnView === 'popular');
+  if (detailReturnView === 'explore') {
+    resultsView.hidden = true;
+    el('hero').hidden = true;
+  }
+  hero.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function selectItem(listItem, scroll) {
   el('hero').hidden = false;
   const mode = listItem.media_type === 'tv' || listItem.media_type === 'movie' ? listItem.media_type : state.mode;
   if (state.mode !== mode) {
@@ -4247,6 +4474,15 @@ el('btnHeroWatchlist').addEventListener('click', () => {
 });
 el('btnAnother').addEventListener('click', pickRandom);
 btnPlay.addEventListener('click', () => { void playStream(); });
+el('btnDetails').addEventListener('click', openDetailsPage);
+el('btnDetailBack').addEventListener('click', closeDetailsPage);
+el('btnDetailPlayInline').addEventListener('click', () => { void playStream(); });
+el('btnDetailDockPlay').addEventListener('click', () => { void playStream(); });
+el('btnDetailSave').addEventListener('click', () => {
+  if (!state.current || !state.current.id) return;
+  toggleWatchlist({ ...state.current, media_type: state.currentType });
+  renderDetailPage(state.current);
+});
 btnMore.addEventListener('click', () => loadPage(state.page + 1));
 btnWatchlist.addEventListener('click', openWatchlist);
 el('mobileNavMovies').addEventListener('click', () => openBrowseMode('movie'));
